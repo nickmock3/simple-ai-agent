@@ -10,6 +10,8 @@ const fileContentResponseSchema = z.object({
 });
 
 type EditorPaneProps = {
+  onDirtyStateChange?: (path: string | null, isDirty: boolean) => void;
+  refreshKey?: number;
   workspaceRoot: string | null;
   selectedPath: string | null;
 };
@@ -27,7 +29,12 @@ function extensionsForPath(path: string | null) {
   return [];
 }
 
-export function EditorPane({ workspaceRoot, selectedPath }: EditorPaneProps) {
+export function EditorPane({
+  onDirtyStateChange,
+  refreshKey = 0,
+  workspaceRoot,
+  selectedPath,
+}: EditorPaneProps) {
   const [content, setContent] = useState("");
   const [savedContent, setSavedContent] = useState("");
   const [openedPath, setOpenedPath] = useState<string | null>(null);
@@ -94,7 +101,11 @@ export function EditorPane({ workspaceRoot, selectedPath }: EditorPaneProps) {
       });
 
     return () => abortController.abort();
-  }, [selectedPath, workspaceRoot]);
+  }, [refreshKey, selectedPath, workspaceRoot]);
+
+  useEffect(() => {
+    onDirtyStateChange?.(openedPath, isDirty);
+  }, [isDirty, onDirtyStateChange, openedPath]);
 
   async function saveFile() {
     if (!workspaceRoot || !openedPath) {

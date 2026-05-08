@@ -2,9 +2,11 @@ import { z } from "zod";
 import {
   appendConversationEditProposal,
   appendConversationMessage,
+  applyConversationEditProposal,
   createConversation,
   defaultConversationDataRoot,
   listConversations,
+  rejectConversationEditProposal,
   touchConversation,
 } from "./conversationHistory";
 import { conversationListResponseSchema } from "./conversationSchemas";
@@ -31,11 +33,22 @@ const touchConversationBodySchema = z.object({
 
 const appendEditProposalBodySchema = z.object({
   conversationId: z.string().min(1),
-  diff: z.string(),
   newText: z.string(),
   oldText: z.string(),
   path: z.string().min(1),
-  title: z.string().min(1),
+  workspaceRoot: z.string().min(1),
+});
+
+const applyEditProposalBodySchema = z.object({
+  conversationId: z.string().min(1),
+  dirtyPaths: z.array(z.string()).default([]),
+  proposalId: z.string().min(1),
+  workspaceRoot: z.string().min(1),
+});
+
+const rejectEditProposalBodySchema = z.object({
+  conversationId: z.string().min(1),
+  proposalId: z.string().min(1),
   workspaceRoot: z.string().min(1),
 });
 
@@ -141,11 +154,40 @@ export function createConversationApiHandler(options: ConversationApiOptions = {
           const conversation = await appendConversationEditProposal({
             conversationId: parsedBody.data.conversationId,
             dataRoot,
-            diff: parsedBody.data.diff,
             newText: parsedBody.data.newText,
             oldText: parsedBody.data.oldText,
             path: parsedBody.data.path,
-            title: parsedBody.data.title,
+            workspaceRoot: parsedBody.data.workspaceRoot,
+          });
+          return jsonResponse({ conversation }, 200);
+        }
+
+        if (body?.action === "applyEditProposal") {
+          const parsedBody = applyEditProposalBodySchema.safeParse(body);
+          if (!parsedBody.success) {
+            return jsonResponse({ message: "Invalid edit proposal apply request" }, 400);
+          }
+
+          const conversation = await applyConversationEditProposal({
+            conversationId: parsedBody.data.conversationId,
+            dataRoot,
+            dirtyPaths: parsedBody.data.dirtyPaths,
+            proposalId: parsedBody.data.proposalId,
+            workspaceRoot: parsedBody.data.workspaceRoot,
+          });
+          return jsonResponse({ conversation }, 200);
+        }
+
+        if (body?.action === "rejectEditProposal") {
+          const parsedBody = rejectEditProposalBodySchema.safeParse(body);
+          if (!parsedBody.success) {
+            return jsonResponse({ message: "Invalid edit proposal reject request" }, 400);
+          }
+
+          const conversation = await rejectConversationEditProposal({
+            conversationId: parsedBody.data.conversationId,
+            dataRoot,
+            proposalId: parsedBody.data.proposalId,
             workspaceRoot: parsedBody.data.workspaceRoot,
           });
           return jsonResponse({ conversation }, 200);

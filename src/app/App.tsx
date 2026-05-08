@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { ChatPane } from "../features/ai-chat/ChatPane";
 import { EditorPane } from "../features/editor/EditorPane";
 import { FileTreePane } from "../features/file-tree/FileTreePane";
@@ -7,6 +7,21 @@ import { WorkspaceBar } from "../features/workspace/WorkspaceBar";
 export function App() {
   const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [dirtyPaths, setDirtyPaths] = useState<string[]>([]);
+  const [editorRefreshKey, setEditorRefreshKey] = useState(0);
+
+  const handleDirtyStateChange = useCallback((path: string | null, isDirty: boolean) => {
+    setDirtyPaths(path && isDirty ? [path] : []);
+  }, []);
+
+  const handleAppliedEdit = useCallback(
+    (path: string) => {
+      if (path === selectedPath) {
+        setEditorRefreshKey((current) => current + 1);
+      }
+    },
+    [selectedPath],
+  );
 
   return (
     <main className="app-shell" aria-label="シンプルAIエージェント">
@@ -15,16 +30,26 @@ export function App() {
         onWorkspaceSelected={(nextWorkspaceRoot) => {
           setWorkspaceRoot(nextWorkspaceRoot);
           setSelectedPath(null);
+          setDirtyPaths([]);
+          setEditorRefreshKey(0);
         }}
       />
       <section className="three-pane-layout" aria-label="エディターワークスペース">
         <FileTreePane
           workspaceRoot={workspaceRoot}
           selectedPath={selectedPath}
-          onFileSelected={setSelectedPath}
+          onFileSelected={(path) => {
+            setSelectedPath(path);
+            setDirtyPaths([]);
+          }}
         />
-        <EditorPane workspaceRoot={workspaceRoot} selectedPath={selectedPath} />
-        <ChatPane workspaceRoot={workspaceRoot} />
+        <EditorPane
+          onDirtyStateChange={handleDirtyStateChange}
+          refreshKey={editorRefreshKey}
+          workspaceRoot={workspaceRoot}
+          selectedPath={selectedPath}
+        />
+        <ChatPane dirtyPaths={dirtyPaths} onAppliedEdit={handleAppliedEdit} workspaceRoot={workspaceRoot} />
       </section>
     </main>
   );

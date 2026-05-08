@@ -3,7 +3,8 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { resolveWorkspaceRoot } from "../workspace/workspacePaths";
-import { conversationSchema, type Conversation } from "./conversationSchemas";
+import { conversationSchema, type Conversation, type EditProposal } from "./conversationSchemas";
+import { applyEditProposal, createEditProposalForWorkspace, rejectEditProposal } from "./editProposalService";
 
 export type ConversationHistoryError = {
   fileName: string;
@@ -23,11 +24,22 @@ type AppendMessageOptions = ConversationHistoryOptions & {
 
 type AppendEditProposalOptions = ConversationHistoryOptions & {
   conversationId: string;
-  diff: string;
+  diff?: string;
   newText: string;
   oldText: string;
   path: string;
-  title: string;
+  title?: string;
+};
+
+type ApplyEditProposalOptions = ConversationHistoryOptions & {
+  conversationId: string;
+  dirtyPaths: string[];
+  proposalId: string;
+};
+
+type RejectEditProposalOptions = ConversationHistoryOptions & {
+  conversationId: string;
+  proposalId: string;
 };
 
 export function defaultConversationDataRoot() {
@@ -52,6 +64,10 @@ async function conversationDirectory(options: ConversationHistoryOptions) {
 
 function nowIso() {
   return new Date().toISOString();
+}
+
+function hasHiddenPathSegment(workspaceRelativePath: string): boolean {
+  return workspaceRelativePath.split(/[\\/]+/).some((segment) => segment.startsWith("."));
 }
 
 async function readConversationFile(filePath: string): Promise<Conversation> {
@@ -129,25 +145,91 @@ export async function appendConversationEditProposal(
   const { workspaceId } = await conversationDirectory(options);
   const filePath = conversationFilePath(options.dataRoot, workspaceId, options.conversationId);
   const conversation = await readConversationFile(filePath);
-  const createdAt = nowIso();
+  if (hasHiddenPathSegment(options.path)) {
+    throw new Error("Hidden path segments are not allowed");
+  }
+  const proposal =
+    options.diff && options.title
+      ? {
+          createdAt: nowIso(),
+          diff: options.diff,
+          id: randomUUID(),
+          newText: options.newText,
+          oldText: options.oldText,
+          path: options.path,
+          status: "pending" as const,
+          title: options.title,
+          updatedAt: nowIso(),
+        }
+      : await createEditProposalForWorkspace({
+          newText: options.newText,
+          oldText: options.oldText,
+          path: options.path,
+          workspaceRoot: options.workspaceRoot,
+        });
   const updated: Conversation = {
     ...conversation,
-    editProposals: [
-      ...conversation.editProposals,
-      {
-        createdAt,
-        diff: options.diff,
-        id: randomUUID(),
-        newText: options.newText,
-        oldText: options.oldText,
-        path: options.path,
-        status: "pending",
-        title: options.title,
-        updatedAt: createdAt,
-      },
-    ],
-    updatedAt: createdAt,
+    editProposals: [...conversation.editProposals, proposal],
+    updatedAt: proposal.updatedAt,
   };
+
+  return writeConversationFile(options.dataRoot, updated);
+}
+
+function updateProposal(
+  conversation: Conversation,
+  proposalId: string,
+  updater: (proposal: EditProposal) => Promise<EditProposal> | EditProposal,
+): Promise<Conversation> | Conversation {
+  const proposalIndex = conversation.editProposals.findIndex((proposal) => proposal.id === proposalId);
+  if (proposalIndex === -1) {
+    throw new Error("Edit proposal was not found");
+  }
+
+  const updatedProposal = updater(conversation.editProposals[proposalIndex]);
+  if (updatedProposal instanceof Promise) {
+    return updatedProposal.then((proposal) => ({
+      ...conversation,
+      editProposals: conversation.editProposals.map((item, index) =>
+        index === proposalIndex ? proposal : item,
+      ),
+      updatedAt: proposal.updatedAt,
+    }));
+  }
+
+  return {
+    ...conversation,
+    editProposals: conversation.editProposals.map((item, index) =>
+      index === proposalIndex ? updatedProposal : item,
+    ),
+    updatedAt: updatedProposal.updatedAt,
+  };
+}
+
+export async function applyConversationEditProposal(
+  options: ApplyEditProposalOptions,
+): Promise<Conversation> {
+  const { workspaceId } = await conversationDirectory(options);
+  const filePath = conversationFilePath(options.dataRoot, workspaceId, options.conversationId);
+  const conversation = await readConversationFile(filePath);
+  const updated = await updateProposal(conversation, options.proposalId, (proposal) =>
+    applyEditProposal({
+      dirtyPaths: options.dirtyPaths,
+      proposal,
+      workspaceRoot: options.workspaceRoot,
+    }),
+  );
+
+  return writeConversationFile(options.dataRoot, updated);
+}
+
+export async function rejectConversationEditProposal(
+  options: RejectEditProposalOptions,
+): Promise<Conversation> {
+  const { workspaceId } = await conversationDirectory(options);
+  const filePath = conversationFilePath(options.dataRoot, workspaceId, options.conversationId);
+  const conversation = await readConversationFile(filePath);
+  const updated = await updateProposal(conversation, options.proposalId, rejectEditProposal);
 
   return writeConversationFile(options.dataRoot, updated);
 }

@@ -5,6 +5,8 @@ import {
 } from "./conversationSchemas";
 
 type ChatPaneProps = {
+  dirtyPaths?: string[];
+  onAppliedEdit?: (path: string) => void;
   workspaceRoot: string | null;
 };
 
@@ -64,7 +66,11 @@ async function touchConversation(workspaceRoot: string, conversationId: string) 
   });
 }
 
-export function ChatPane({ workspaceRoot }: ChatPaneProps) {
+export function ChatPane({
+  dirtyPaths = [],
+  onAppliedEdit,
+  workspaceRoot,
+}: ChatPaneProps) {
   const [activeConversation, setActiveConversation] = useState<Conversation | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [draft, setDraft] = useState("");
@@ -148,6 +154,55 @@ export function ChatPane({ workspaceRoot }: ChatPaneProps) {
     setDraft("");
   }
 
+  async function updateEditProposal(action: "applyEditProposal" | "rejectEditProposal", proposalId: string) {
+    if (!workspaceRoot || !activeConversation) {
+      return;
+    }
+
+    setError(null);
+    const response = await fetch("/api/conversations", {
+      body: JSON.stringify({
+        action,
+        conversationId: activeConversation.id,
+        ...(action === "applyEditProposal" ? { dirtyPaths } : {}),
+        proposalId,
+        workspaceRoot,
+      }),
+      headers: { "content-type": "application/json" },
+      method: "PATCH",
+    });
+    const body = await response.json();
+    if (!response.ok) {
+      const message = typeof body?.message === "string" ? body.message : "編集案の更新に失敗しました。";
+      setError(message);
+      return;
+    }
+
+    const nextConversation = body.conversation as Conversation;
+    const previousProposal = activeConversation.editProposals.find((proposal) => proposal.id === proposalId);
+    const nextProposal = nextConversation.editProposals.find((proposal) => proposal.id === proposalId);
+    setActiveConversation(nextConversation);
+    setConversations((current) => [
+      nextConversation,
+      ...current.filter((item) => item.id !== nextConversation.id),
+    ]);
+
+    if (
+      action === "applyEditProposal" &&
+      nextProposal?.status === "applied" &&
+      previousProposal
+    ) {
+      onAppliedEdit?.(previousProposal.path);
+      return;
+    }
+
+    if (action === "applyEditProposal" && nextProposal?.status === "conflict") {
+      setError("編集案が競合しました。ファイルを再読み込みして確認してください。");
+    }
+  }
+
+  const dirtyPathSet = new Set(dirtyPaths);
+
   return (
     <aside className="pane chat-pane" aria-label="AIチャット">
       <div className="pane-heading">
@@ -202,6 +257,46 @@ export function ChatPane({ workspaceRoot }: ChatPaneProps) {
           </article>
         )}
       </div>
+      {activeConversation?.editProposals.length ? (
+        <div className="edit-proposal-list" aria-label="編集案">
+          {activeConversation.editProposals.map((proposal) => {
+            const isTargetDirty = dirtyPathSet.has(proposal.path);
+            const canApply = proposal.status === "pending" && !isTargetDirty;
+            return (
+              <article className="edit-proposal" key={proposal.id}>
+                <div className="edit-proposal-heading">
+                  <h3>{proposal.title}</h3>
+                  <span className={`edit-proposal-status is-${proposal.status}`}>
+                    {proposal.status}
+                  </span>
+                </div>
+                <pre>{proposal.diff}</pre>
+                {isTargetDirty ? (
+                  <p className="pane-warning">保存または破棄してからApplyしてください。</p>
+                ) : null}
+                <div className="edit-proposal-actions">
+                  <button
+                    className="secondary-action"
+                    disabled={!canApply}
+                    onClick={() => void updateEditProposal("applyEditProposal", proposal.id)}
+                    type="button"
+                  >
+                    Apply
+                  </button>
+                  <button
+                    className="secondary-action"
+                    disabled={proposal.status !== "pending"}
+                    onClick={() => void updateEditProposal("rejectEditProposal", proposal.id)}
+                    type="button"
+                  >
+                    Reject
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : null}
       <form className="chat-form" onSubmit={handleSubmit}>
         <textarea
           disabled={!workspaceRoot}

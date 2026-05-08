@@ -55,26 +55,25 @@ describe("conversation history", () => {
     const workspaceRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-workspace-"));
 
     try {
+      writeFileSync(path.join(workspaceRoot, "README.md"), "before old after", "utf8");
       const created = await createConversation({ dataRoot, workspaceRoot });
       const updated = await appendConversationEditProposal({
         conversationId: created.id,
         dataRoot,
-        diff: "-old\n+new",
         newText: "new",
         oldText: "old",
         path: "README.md",
-        title: "README.mdを更新",
         workspaceRoot,
       });
 
       expect(updated.editProposals).toMatchObject([
         {
-          diff: "-old\n+new",
+          diff: "--- README.md\n+++ README.md\n@@\n-old\n+new",
           newText: "new",
           oldText: "old",
           path: "README.md",
           status: "pending",
-          title: "README.mdを更新",
+          title: "Edit README.md",
         },
       ]);
       expect(updated.editProposals[0]?.createdAt).toEqual(expect.any(String));

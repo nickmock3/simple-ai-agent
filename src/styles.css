@@ -197,7 +197,8 @@ textarea {
 .assistant-message,
 .user-message,
 .system-message,
-.tool-message {
+.tool-message,
+.edit-proposal {
   border: 1px solid #d9e0e7;
   border-radius: 6px;
   background: #f8fafc;
@@ -257,6 +258,45 @@ textarea {
   color: #66717d;
   font-size: 0.875rem;
   margin: 14px 0 0;
+}
+
+.edit-proposal-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  overflow: auto;
+}
+
+.edit-proposal-heading,
+.edit-proposal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.edit-proposal-heading h3 {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.edit-proposal-heading span {
+  color: #66717d;
+  font-size: 0.75rem;
+}
+
+.edit-proposal pre {
+  overflow: auto;
+  margin: 10px 0;
+  border: 1px solid #d9e0e7;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #25313b;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  padding: 10px;
+  white-space: pre-wrap;
 }
 
 .pane-error {
@@ -325,6 +365,69 @@ textarea {
   flex: 1;
   min-height: 180px;
   overflow: auto;
+}
+
+.edit-proposal-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.edit-proposal {
+  display: grid;
+  gap: 10px;
+  border: 1px solid #d9e0e7;
+  border-radius: 6px;
+  background: #f8fafc;
+  padding: 10px;
+}
+
+.edit-proposal-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.edit-proposal-heading h3 {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.edit-proposal-status {
+  color: #66717d;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.edit-proposal-status.is-pending {
+  color: #8a5a00;
+}
+
+.edit-proposal-status.is-applied {
+  color: #1f6f68;
+}
+
+.edit-proposal-status.is-rejected,
+.edit-proposal-status.is-conflict {
+  color: #8a2f24;
+}
+
+.edit-proposal pre {
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 0.8125rem;
+  color: #25313b;
+}
+
+.edit-proposal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .chat-form {

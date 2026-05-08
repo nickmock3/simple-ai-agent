@@ -1,6 +1,10 @@
-import { createHash } from "node:crypto";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
+import {
+  createEditProposalForWorkspace,
+  type CreateEditProposalInput,
+} from "../ai-chat/editProposalService";
+import { editProposalSchema, type EditProposal } from "../ai-chat/conversationSchemas";
 import {
   globWorkspace,
   globToolInputSchema,
@@ -26,22 +30,7 @@ export const editToolInputSchema = z.object({
   newText: z.string(),
 });
 
-export const editProposalSchema = z.object({
-  diff: z.string(),
-  id: z.string(),
-  newText: z.string(),
-  oldText: z.string(),
-  path: z.string(),
-  status: z.literal("pending"),
-  title: z.string(),
-});
-
 export type EditToolInput = z.infer<typeof editToolInputSchema>;
-export type EditProposal = z.infer<typeof editProposalSchema>;
-
-type CreateEditProposalInput = EditToolInput & {
-  workspaceRoot: string;
-};
 
 type AgentToolServices = {
   createEditProposal?: (input: CreateEditProposalInput) => Promise<EditProposal> | EditProposal;
@@ -55,42 +44,35 @@ export type CreateAgentToolsOptions = AgentToolServices & {
   workspaceRoot: string;
 };
 
-function hasHiddenPathSegment(path: string): boolean {
-  return path.split(/[\\/]+/).some((segment) => segment.startsWith("."));
-}
-
-function createDiff(path: string, oldText: string, newText: string): string {
-  return [`--- ${path}`, `+++ ${path}`, "@@", `-${oldText}`, `+${newText}`].join("\n");
-}
-
-function createProposalId(input: CreateEditProposalInput): string {
-  return createHash("sha256")
-    .update(`${input.workspaceRoot}\0${input.path}\0${input.oldText}\0${input.newText}`)
-    .digest("hex")
-    .slice(0, 24);
-}
-
 export function createInMemoryEditProposal(input: CreateEditProposalInput): EditProposal {
   const parsedInput = editToolInputSchema.parse(input);
-
-  if (hasHiddenPathSegment(parsedInput.path)) {
-    throw new Error("Edit proposals cannot target paths with hidden path segments");
+  if (parsedInput.path.split(/[\\/]+/).some((segment) => segment.startsWith("."))) {
+    throw new Error("Hidden path segments are not allowed");
   }
+  const createdAt = new Date().toISOString();
 
   return editProposalSchema.parse({
-    diff: createDiff(parsedInput.path, parsedInput.oldText, parsedInput.newText),
-    id: createProposalId(input),
+    createdAt,
+    diff: [
+      `--- ${parsedInput.path}`,
+      `+++ ${parsedInput.path}`,
+      "@@",
+      `-${parsedInput.oldText}`,
+      `+${parsedInput.newText}`,
+    ].join("\n"),
+    id: "in-memory-edit-proposal",
     newText: parsedInput.newText,
     oldText: parsedInput.oldText,
     path: parsedInput.path,
     status: "pending",
     title: `Edit ${parsedInput.path}`,
+    updatedAt: createdAt,
   });
 }
 
 export function createAgentTools(options: CreateAgentToolsOptions): ToolSet {
   const services = {
-    createEditProposal: options.createEditProposal ?? createInMemoryEditProposal,
+    createEditProposal: options.createEditProposal ?? createEditProposalForWorkspace,
     globWorkspace: options.globWorkspace ?? globWorkspace,
     grepWorkspace: options.grepWorkspace ?? grepWorkspace,
     readWorkspaceFile: options.readWorkspaceFile ?? readWorkspaceFile,
