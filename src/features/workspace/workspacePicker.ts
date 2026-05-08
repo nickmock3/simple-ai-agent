@@ -1,55 +1,47 @@
+import { spawn } from "node:child_process";
+
 export type DirectoryPicker = {
   selectDirectory(): Promise<string>;
 };
 
-type BunLike = {
-  spawn(command: string[], options?: { stdout?: "pipe"; stderr?: "pipe" }): {
-    exited: Promise<number>;
-    stdout: ReadableStream<Uint8Array>;
-    stderr: ReadableStream<Uint8Array>;
-  };
+type CommandResult = {
+  exitCode: number;
+  stderr: string;
+  stdout: string;
 };
 
-function getBun(): BunLike | undefined {
-  return (globalThis as typeof globalThis & { Bun?: BunLike }).Bun;
-}
+type CommandRunner = (command: string, args: string[]) => Promise<CommandResult>;
 
-async function readStream(stream: ReadableStream<Uint8Array>): Promise<string> {
-  const decoder = new TextDecoder();
+async function runCommand(command: string, args: string[]): Promise<CommandResult> {
+  const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] });
   const chunks: string[] = [];
-  const reader = stream.getReader();
+  const errorChunks: string[] = [];
 
-  while (true) {
-    const result = await reader.read();
-    if (result.done) {
-      break;
-    }
-    chunks.push(decoder.decode(result.value, { stream: true }));
-  }
+  child.stdout.setEncoding("utf8");
+  child.stderr.setEncoding("utf8");
+  child.stdout.on("data", (chunk: string) => chunks.push(chunk));
+  child.stderr.on("data", (chunk: string) => errorChunks.push(chunk));
 
-  chunks.push(decoder.decode());
-  return chunks.join("");
+  return await new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (exitCode) => {
+      resolve({
+        exitCode: exitCode ?? 1,
+        stderr: errorChunks.join(""),
+        stdout: chunks.join(""),
+      });
+    });
+  });
 }
 
-export function createNativeMacOSDirectoryPicker(): DirectoryPicker {
+export function createNativeMacOSDirectoryPicker(commandRunner: CommandRunner = runCommand): DirectoryPicker {
   return {
     async selectDirectory() {
-      const bun = getBun();
-      if (!bun) {
-        throw new Error("Native picker unavailable");
-      }
-
       const script =
         'POSIX path of (choose folder with prompt "ワークスペースを選択してください")';
-      const process = bun.spawn(["osascript", "-e", script], {
-        stderr: "pipe",
-        stdout: "pipe",
-      });
-
-      const [exitCode, stdout, stderr] = await Promise.all([
-        process.exited,
-        readStream(process.stdout),
-        readStream(process.stderr),
+      const { exitCode, stdout, stderr } = await commandRunner("osascript", [
+        "-e",
+        script,
       ]);
 
       if (exitCode !== 0) {
