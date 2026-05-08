@@ -1,5 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { createConversationApiHandler } from "./src/features/ai-chat/conversationApi";
 import { createFileContentApiHandler } from "./src/features/editor/fileContentApi";
 import { createFileTreeApiHandler } from "./src/features/file-tree/fileTreeApi";
 import { createWorkspaceApiHandler } from "./src/features/workspace/workspaceApi";
@@ -10,6 +11,7 @@ const workspaceApiHandler = createWorkspaceApiHandler(
 );
 const fileTreeApiHandler = createFileTreeApiHandler();
 const fileContentApiHandler = createFileContentApiHandler();
+const conversationApiHandler = createConversationApiHandler();
 
 async function writeResponse(
   serverResponse: import("node:http").ServerResponse,
@@ -66,6 +68,23 @@ export default defineConfig({
             },
           );
           const apiResponse = await fileContentApiHandler(apiRequest);
+          await writeResponse(response, apiResponse);
+        });
+        server.middlewares.use("/api/conversations", async (request, response) => {
+          const chunks: Buffer[] = [];
+          for await (const chunk of request) {
+            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          }
+
+          const apiRequest = new Request(
+            `http://localhost/api/conversations${request.url ?? ""}`,
+            {
+              body: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
+              headers: request.headers as HeadersInit,
+              method: request.method,
+            },
+          );
+          const apiResponse = await conversationApiHandler(apiRequest);
           await writeResponse(response, apiResponse);
         });
       },

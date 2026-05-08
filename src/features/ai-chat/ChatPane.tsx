@@ -1,18 +1,215 @@
-export function ChatPane() {
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  conversationListResponseSchema,
+  type Conversation,
+} from "./conversationSchemas";
+
+type ChatPaneProps = {
+  workspaceRoot: string | null;
+};
+
+async function fetchConversations(workspaceRoot: string) {
+  const url = new URL("/api/conversations", window.location.origin);
+  url.searchParams.set("workspaceRoot", workspaceRoot);
+  const response = await fetch(`${url.pathname}${url.search}`);
+  if (!response.ok) {
+    throw new Error("会話履歴の読み込みに失敗しました。");
+  }
+  return conversationListResponseSchema.parse(await response.json());
+}
+
+async function createNewConversation(workspaceRoot: string): Promise<Conversation> {
+  const response = await fetch("/api/conversations", {
+    body: JSON.stringify({ workspaceRoot }),
+    headers: { "content-type": "application/json" },
+    method: "POST",
+  });
+  if (!response.ok) {
+    throw new Error("新規会話の作成に失敗しました。");
+  }
+  return (await response.json()).conversation;
+}
+
+async function appendUserMessage(
+  workspaceRoot: string,
+  conversationId: string,
+  content: string,
+): Promise<Conversation> {
+  const response = await fetch("/api/conversations", {
+    body: JSON.stringify({
+      action: "appendMessage",
+      content,
+      conversationId,
+      role: "user",
+      workspaceRoot,
+    }),
+    headers: { "content-type": "application/json" },
+    method: "PATCH",
+  });
+  if (!response.ok) {
+    throw new Error("メッセージの保存に失敗しました。");
+  }
+  return (await response.json()).conversation;
+}
+
+async function touchConversation(workspaceRoot: string, conversationId: string) {
+  await fetch("/api/conversations", {
+    body: JSON.stringify({
+      action: "touch",
+      conversationId,
+      workspaceRoot,
+    }),
+    headers: { "content-type": "application/json" },
+    method: "PATCH",
+  });
+}
+
+export function ChatPane({ workspaceRoot }: ChatPaneProps) {
+  const [activeConversation, setActiveConversation] = useState<Conversation | null>(null);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setActiveConversation(null);
+    setConversations([]);
+    setError(null);
+
+    if (!workspaceRoot) {
+      return;
+    }
+
+    setIsLoading(true);
+    fetchConversations(workspaceRoot)
+      .then((result) => {
+        if (cancelled) {
+          return;
+        }
+        setActiveConversation(result.activeConversation);
+        setConversations(result.conversations);
+        setError(
+          result.errors.length > 0
+            ? `読み込めない履歴があります: ${result.errors.map((item) => item.fileName).join(", ")}`
+            : null,
+        );
+      })
+      .catch((nextError: unknown) => {
+        if (!cancelled) {
+          setError(nextError instanceof Error ? nextError.message : "会話履歴の読み込みに失敗しました。");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceRoot]);
+
+  const statusLabel = useMemo(() => {
+    if (!workspaceRoot) {
+      return "待機中";
+    }
+    if (isLoading) {
+      return "読み込み中";
+    }
+    return activeConversation ? "履歴あり" : "履歴なし";
+  }, [activeConversation, isLoading, workspaceRoot]);
+
+  async function handleCreateConversation() {
+    if (!workspaceRoot) {
+      return;
+    }
+    setError(null);
+    const conversation = await createNewConversation(workspaceRoot);
+    setActiveConversation(conversation);
+    setConversations((current) => [conversation, ...current]);
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!workspaceRoot || !draft.trim()) {
+      return;
+    }
+
+    const conversation =
+      activeConversation ?? (await createNewConversation(workspaceRoot));
+    const updated = await appendUserMessage(workspaceRoot, conversation.id, draft.trim());
+    setActiveConversation(updated);
+    setConversations((current) => [
+      updated,
+      ...current.filter((item) => item.id !== updated.id),
+    ]);
+    setDraft("");
+  }
+
   return (
     <aside className="pane chat-pane" aria-label="AIチャット">
       <div className="pane-heading">
         <h2>AIチャット</h2>
-        <span>待機中</span>
+        <span>{statusLabel}</span>
       </div>
-      <div className="message-list" aria-label="会話の仮表示">
-        <article className="assistant-message">
-          ワークスペースを開いた後、ファイル調査、ripgrep検索、編集案の作成をAIに依頼できます。
-        </article>
+      <div className="conversation-toolbar">
+        <select
+          aria-label="会話を選択"
+          disabled={!workspaceRoot || conversations.length === 0}
+          onChange={(event) => {
+            const conversation =
+              conversations.find((item) => item.id === event.target.value) ?? null;
+            setActiveConversation(conversation);
+            if (workspaceRoot && conversation) {
+              void touchConversation(workspaceRoot, conversation.id);
+            }
+          }}
+          value={activeConversation?.id ?? ""}
+        >
+          <option value="">会話なし</option>
+          {conversations.map((conversation) => (
+            <option key={conversation.id} value={conversation.id}>
+              {conversation.title}
+            </option>
+          ))}
+        </select>
+        <button
+          className="secondary-action"
+          disabled={!workspaceRoot}
+          onClick={handleCreateConversation}
+          type="button"
+        >
+          新規会話
+        </button>
       </div>
-      <form className="chat-form">
-        <textarea placeholder="ワークスペースについて質問" disabled />
-        <button type="submit" disabled>
+      {error ? (
+        <p className="pane-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="message-list" aria-label="会話履歴">
+        {activeConversation && activeConversation.messages.length > 0 ? (
+          activeConversation.messages.map((message) => (
+            <article className={`${message.role}-message`} key={message.id}>
+              {message.content}
+            </article>
+          ))
+        ) : (
+          <article className="assistant-message">
+            ワークスペースを開いた後、ファイル調査、ripgrep検索、編集案の作成をAIに依頼できます。
+          </article>
+        )}
+      </div>
+      <form className="chat-form" onSubmit={handleSubmit}>
+        <textarea
+          disabled={!workspaceRoot}
+          onChange={(event) => setDraft(event.target.value)}
+          placeholder="ワークスペースについて質問"
+          value={draft}
+        />
+        <button disabled={!workspaceRoot || draft.trim() === ""} type="submit">
           送信
         </button>
       </form>

@@ -194,11 +194,34 @@ textarea {
 }
 
 .file-list li,
-.assistant-message {
+.assistant-message,
+.user-message,
+.system-message,
+.tool-message {
   border: 1px solid #d9e0e7;
   border-radius: 6px;
   background: #f8fafc;
   padding: 10px;
+}
+
+.user-message {
+  background: #eef7f4;
+}
+
+.conversation-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.conversation-toolbar select {
+  min-width: 0;
+  border: 1px solid #ccd5de;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #43505c;
+  padding: 8px 10px;
 }
 
 .file-list li {
@@ -296,8 +319,12 @@ textarea {
 }
 
 .message-list {
+  display: grid;
+  align-content: start;
+  gap: 10px;
   flex: 1;
   min-height: 180px;
+  overflow: auto;
 }
 
 .chat-form {

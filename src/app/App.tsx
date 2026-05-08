@@ -24,7 +24,7 @@ export function App() {
           onFileSelected={setSelectedPath}
         />
         <EditorPane workspaceRoot={workspaceRoot} selectedPath={selectedPath} />
-        <ChatPane />
+        <ChatPane workspaceRoot={workspaceRoot} />
       </section>
     </main>
   );
