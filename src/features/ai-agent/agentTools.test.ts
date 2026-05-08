@@ -1,0 +1,36 @@
+import { describe, expect, it, vi } from "vitest";
+import { createAgentTools, editToolInputSchema } from "./agentTools";
+
+describe("AI SDK agent tools", () => {
+  it("validates Edit input with Zod but only creates an edit proposal", () => {
+    expect(() =>
+      editToolInputSchema.parse({ newText: "new", oldText: "old", path: "" }),
+    ).toThrow();
+  });
+
+  it("delegates tool execution to local services with the active workspace root", async () => {
+    const readWorkspaceFile = vi.fn().mockResolvedValue({ content: "hello", path: "a.txt" });
+    const globWorkspace = vi.fn();
+    const grepWorkspace = vi.fn();
+    const searchWorkspace = vi.fn();
+    const createEditProposal = vi.fn();
+
+    const tools = createAgentTools({
+      createEditProposal,
+      globWorkspace,
+      grepWorkspace,
+      readWorkspaceFile,
+      searchWorkspace,
+      workspaceRoot: "/tmp/workspace",
+    });
+
+    await expect(tools.Read.execute?.({ path: "a.txt" }, {} as never)).resolves.toMatchObject({
+      content: "hello",
+      path: "a.txt",
+    });
+    expect(readWorkspaceFile).toHaveBeenCalledWith({
+      path: "a.txt",
+      workspaceRoot: "/tmp/workspace",
+    });
+  });
+});

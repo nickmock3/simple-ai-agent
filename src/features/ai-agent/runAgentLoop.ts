@@ -1,0 +1,109 @@
+import { streamText as defaultStreamText, type ModelMessage, type ToolSet } from "ai";
+import { createAgentTools, type CreateAgentToolsOptions } from "./agentTools";
+import type { AgentProfile } from "./agentProfiles";
+import type { ModelProvider } from "./modelProvider";
+
+export type AgentLoopEvent =
+  | { text: string; type: "text-delta" }
+  | { input: unknown; toolCallId: string; toolName: string; type: "tool-call" }
+  | { output: unknown; toolCallId: string; toolName: string; type: "tool-result" }
+  | { finishReason: unknown; totalUsage: unknown; type: "finish" };
+
+type StreamTextFunction = (options: {
+  activeTools?: string[];
+  maxOutputTokens?: number;
+  messages: ModelMessage[];
+  model: unknown;
+  stopWhen?: AgentProfile["stopWhen"];
+  system: string;
+  temperature?: number;
+  tools: ToolSet;
+}) => {
+  fullStream: AsyncIterable<unknown>;
+};
+
+export type RunAgentLoopOptions = {
+  createTools?: (options: CreateAgentToolsOptions) => ToolSet;
+  messages: ModelMessage[];
+  modelProvider: ModelProvider;
+  profile: AgentProfile;
+  streamText?: StreamTextFunction;
+  toolServices?: Omit<CreateAgentToolsOptions, "workspaceRoot">;
+  workspaceRoot: string;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function mapStreamPart(part: unknown): AgentLoopEvent | null {
+  if (!isRecord(part)) {
+    return null;
+  }
+
+  if (part.type === "text-delta" && typeof part.text === "string") {
+    return { text: part.text, type: "text-delta" };
+  }
+
+  if (
+    part.type === "tool-call" &&
+    typeof part.toolCallId === "string" &&
+    typeof part.toolName === "string"
+  ) {
+    return {
+      input: part.input ?? part.args,
+      toolCallId: part.toolCallId,
+      toolName: part.toolName,
+      type: "tool-call",
+    };
+  }
+
+  if (
+    part.type === "tool-result" &&
+    typeof part.toolCallId === "string" &&
+    typeof part.toolName === "string"
+  ) {
+    return {
+      output: part.output ?? part.result,
+      toolCallId: part.toolCallId,
+      toolName: part.toolName,
+      type: "tool-result",
+    };
+  }
+
+  if (part.type === "finish") {
+    return {
+      finishReason: part.finishReason,
+      totalUsage: part.totalUsage,
+      type: "finish",
+    };
+  }
+
+  return null;
+}
+
+export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerator<AgentLoopEvent> {
+  const streamText = options.streamText ?? (defaultStreamText as unknown as StreamTextFunction);
+  const createTools = options.createTools ?? createAgentTools;
+  const tools = createTools({
+    ...options.toolServices,
+    workspaceRoot: options.workspaceRoot,
+  });
+  const result = streamText({
+    activeTools: options.profile.activeTools,
+    maxOutputTokens: options.profile.maxOutputTokens,
+    messages: options.messages,
+    model: options.modelProvider.getLanguageModel(options.profile.model),
+    stopWhen: options.profile.stopWhen,
+    system: options.profile.systemPrompt,
+    temperature: options.profile.temperature,
+    tools,
+  });
+
+  for await (const part of result.fullStream) {
+    const event = mapStreamPart(part);
+    if (event) {
+      yield event;
+    }
+  }
+}
