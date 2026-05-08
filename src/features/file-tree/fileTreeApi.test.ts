@@ -27,10 +27,10 @@ describe("file tree API", () => {
       const body = await response.json();
 
       expect(response.status).toBe(200);
-      expect(body.items.map((item: { path: string }) => item.path)).toEqual([
-        "README.md",
-        "src",
-        "src/app.ts",
+      expect(body.items).toEqual([
+        { kind: "file", path: "README.md" },
+        { kind: "directory", path: "src" },
+        { kind: "file", path: "src/app.ts" },
       ]);
       expect(body.limit).toBe(100);
       expect(body.truncated).toBe(false);
@@ -69,7 +69,7 @@ describe("file tree API", () => {
       const body = await response.json();
 
       expect(response.status).toBe(200);
-      expect(body.items.map((item: { path: string }) => item.path)).toEqual(["visible.txt"]);
+      expect(body.items).toEqual([{ kind: "file", path: "visible.txt" }]);
     } finally {
       rmSync(outsideFile, { force: true });
       rmSync(root, { force: true, recursive: true });

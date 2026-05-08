@@ -11,6 +11,9 @@
   },
   "dependencies": {
     "@ai-sdk/openai": "latest",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/lang-markdown": "^6.5.0",
+    "@uiw/react-codemirror": "^4.25.9",
     "ai": "latest",
     "react": "latest",
     "react-dom": "latest",

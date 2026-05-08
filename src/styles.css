@@ -110,6 +110,7 @@ textarea {
 }
 
 .primary-action,
+.secondary-action,
 .chat-form button {
   border: 1px solid #1f6f68;
   border-radius: 6px;
@@ -122,6 +123,10 @@ textarea {
 
 .primary-action:disabled {
   opacity: 0.68;
+}
+
+.secondary-action {
+  padding: 7px 12px;
 }
 
 .three-pane-layout {
@@ -196,15 +201,98 @@ textarea {
   padding: 10px;
 }
 
+.file-list li {
+  padding: 0;
+}
+
+.file-tree-item {
+  width: 100%;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #25313b;
+  cursor: default;
+  padding: 10px;
+  text-align: left;
+}
+
+.file-tree-item[aria-current="true"] {
+  background: #dff3ef;
+  color: #123f3a;
+  font-weight: 700;
+}
+
+.file-tree-directory {
+  display: block;
+  color: #66717d;
+  font-weight: 700;
+  padding: 10px;
+}
+
+.pane-empty,
+.pane-warning {
+  color: #66717d;
+  font-size: 0.875rem;
+  margin: 14px 0 0;
+}
+
+.pane-error {
+  margin-top: 14px;
+  border: 1px solid #c84f3f;
+  border-radius: 6px;
+  background: #fff4f1;
+  color: #8a2f24;
+  padding: 8px 10px;
+}
+
+.pane-warning {
+  color: #8a5a00;
+}
+
+.editor-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.opened-path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #43505c;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 0.8125rem;
+}
+
 .editor-surface {
   flex: 1;
   min-height: 320px;
+  overflow: auto;
   border: 1px solid #ccd5de;
   border-radius: 6px;
   background: #101820;
   color: #d6e2ee;
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   padding: 16px;
+}
+
+.editor-surface .cm-editor {
+  height: 100%;
+  min-height: 320px;
+  background: #101820;
+  color: #d6e2ee;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+.editor-surface .cm-gutters {
+  background: #0c131a;
+  color: #8ba0b4;
+}
+
+.editor-placeholder {
+  display: flex;
+  align-items: flex-start;
 }
 
 .message-list {
@@ -225,6 +313,7 @@ textarea {
 }
 
 .chat-form button:disabled,
+.secondary-action:disabled,
 .chat-form textarea:disabled,
 .filter-field input:disabled {
   opacity: 0.68;

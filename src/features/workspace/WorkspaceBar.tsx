@@ -4,8 +4,15 @@ import {
   workspaceSelectSuccessSchema,
 } from "./workspaceSchemas";
 
-export function WorkspaceBar() {
-  const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null);
+type WorkspaceBarProps = {
+  workspaceRoot: string | null;
+  onWorkspaceSelected(workspaceRoot: string): void;
+};
+
+export function WorkspaceBar({
+  workspaceRoot,
+  onWorkspaceSelected,
+}: WorkspaceBarProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSelecting, setIsSelecting] = useState(false);
 
@@ -27,7 +34,7 @@ export function WorkspaceBar() {
       }
 
       const parsedBody = workspaceSelectSuccessSchema.parse(body);
-      setWorkspaceRoot(parsedBody.workspaceRoot);
+      onWorkspaceSelected(parsedBody.workspaceRoot);
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "ワークスペース選択に失敗しました",

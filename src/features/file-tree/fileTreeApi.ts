@@ -10,6 +10,7 @@ const fileTreeQuerySchema = z.object({
 });
 
 export type FileTreeItem = {
+  kind: "directory" | "file";
   path: string;
 };
 
@@ -89,7 +90,10 @@ async function walkDirectory(
         continue;
       }
 
-      const combinedItems = [{ path: childRelativePath }, ...childResult.items];
+      const combinedItems: FileTreeItem[] = [
+        { kind: "directory", path: childRelativePath },
+        ...childResult.items,
+      ];
       const availableSlots = remainingItems - items.length;
 
       if (combinedItems.length > availableSlots) {
@@ -104,7 +108,7 @@ async function walkDirectory(
     }
 
     if (entry.isFile() && currentMatchesFilter) {
-      items.push({ path: childRelativePath });
+      items.push({ kind: "file", path: childRelativePath });
     }
   }
 
