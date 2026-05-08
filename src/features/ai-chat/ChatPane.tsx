@@ -1,20 +1,19 @@
 export function ChatPane() {
   return (
-    <aside className="pane chat-pane" aria-label="AI chat">
+    <aside className="pane chat-pane" aria-label="AIチャット">
       <div className="pane-heading">
-        <h2>AI Chat</h2>
-        <span>Idle</span>
+        <h2>AIチャット</h2>
+        <span>待機中</span>
       </div>
-      <div className="message-list" aria-label="Conversation placeholder">
+      <div className="message-list" aria-label="会話の仮表示">
         <article className="assistant-message">
-          Ask the agent to inspect files, search with ripgrep, or prepare an
-          edit proposal after a workspace is open.
+          ワークスペースを開いた後、ファイル調査、ripgrep検索、編集案の作成をAIに依頼できます。
         </article>
       </div>
       <form className="chat-form">
-        <textarea placeholder="Ask about the workspace" disabled />
+        <textarea placeholder="ワークスペースについて質問" disabled />
         <button type="submit" disabled>
-          Send
+          送信
         </button>
       </form>
     </aside>

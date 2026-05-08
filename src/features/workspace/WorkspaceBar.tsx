@@ -2,11 +2,11 @@ export function WorkspaceBar() {
   return (
     <header className="workspace-bar">
       <div>
-        <p className="eyebrow">Workspace</p>
-        <h1>Simple AI Agent</h1>
+        <p className="eyebrow">ワークスペース</p>
+        <h1>シンプルAIエージェント</h1>
       </div>
       <button type="button" className="primary-action">
-        Open Workspace
+        ワークスペースを開く
       </button>
     </header>
   );

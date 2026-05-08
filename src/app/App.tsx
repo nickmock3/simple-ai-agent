@@ -5,9 +5,9 @@ import { WorkspaceBar } from "../features/workspace/WorkspaceBar";
 
 export function App() {
   return (
-    <main className="app-shell" aria-label="Simple AI Agent">
+    <main className="app-shell" aria-label="シンプルAIエージェント">
       <WorkspaceBar />
-      <section className="three-pane-layout" aria-label="Editor workspace">
+      <section className="three-pane-layout" aria-label="エディターワークスペース">
         <FileTreePane />
         <EditorPane />
         <ChatPane />

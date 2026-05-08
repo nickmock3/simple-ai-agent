@@ -6,16 +6,16 @@ const placeholderFiles = [
 
 export function FileTreePane() {
   return (
-    <aside className="pane file-tree-pane" aria-label="File tree">
+    <aside className="pane file-tree-pane" aria-label="ファイルツリー">
       <div className="pane-heading">
-        <h2>Files</h2>
+        <h2>ファイル</h2>
         <span>0/100</span>
       </div>
       <label className="filter-field">
-        <span>Filter files</span>
-        <input type="search" placeholder="Filter by name" disabled />
+        <span>ファイルを絞り込む</span>
+        <input type="search" placeholder="名前で絞り込み" disabled />
       </label>
-      <ul className="file-list" aria-label="Planned file tree placeholder">
+      <ul className="file-list" aria-label="ファイルツリーの仮表示">
         {placeholderFiles.map((file) => (
           <li key={file}>{file}</li>
         ))}
