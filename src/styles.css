@@ -1,0 +1,187 @@
+:root {
+  color: #1d2329;
+  background: #f5f7f9;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+}
+
+.workspace-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 18px 24px;
+  border-bottom: 1px solid #d9e0e7;
+  background: #ffffff;
+}
+
+.workspace-bar h1,
+.pane h2,
+.eyebrow {
+  margin: 0;
+}
+
+.workspace-bar h1 {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.eyebrow {
+  color: #66717d;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.primary-action,
+.chat-form button {
+  border: 1px solid #1f6f68;
+  border-radius: 6px;
+  background: #1f6f68;
+  color: #ffffff;
+  cursor: default;
+  font-weight: 700;
+  padding: 9px 14px;
+}
+
+.three-pane-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.8fr) minmax(360px, 1.7fr) minmax(
+      280px,
+      1fr
+    );
+  gap: 1px;
+  min-height: 0;
+  background: #d9e0e7;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px;
+  background: #ffffff;
+}
+
+.pane-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.pane-heading h2 {
+  font-size: 1rem;
+}
+
+.pane-heading span,
+.filter-field span {
+  color: #66717d;
+  font-size: 0.8125rem;
+}
+
+.filter-field {
+  display: grid;
+  gap: 6px;
+}
+
+.filter-field input,
+.chat-form textarea {
+  width: 100%;
+  border: 1px solid #ccd5de;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #43505c;
+}
+
+.filter-field input {
+  padding: 9px 10px;
+}
+
+.file-list {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file-list li,
+.assistant-message {
+  border: 1px solid #d9e0e7;
+  border-radius: 6px;
+  background: #f8fafc;
+  padding: 10px;
+}
+
+.editor-surface {
+  flex: 1;
+  min-height: 320px;
+  border: 1px solid #ccd5de;
+  border-radius: 6px;
+  background: #101820;
+  color: #d6e2ee;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  padding: 16px;
+}
+
+.message-list {
+  flex: 1;
+  min-height: 180px;
+}
+
+.chat-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.chat-form textarea {
+  min-height: 92px;
+  resize: vertical;
+  padding: 10px;
+}
+
+.chat-form button:disabled,
+.chat-form textarea:disabled,
+.filter-field input:disabled {
+  opacity: 0.68;
+}
+
+@media (max-width: 900px) {
+  .three-pane-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .workspace-bar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
