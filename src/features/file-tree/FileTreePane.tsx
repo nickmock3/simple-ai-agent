@@ -47,6 +47,10 @@ type FileTreePaneProps = {
   onFileSelected(path: string): void;
 };
 
+type OperationMode = "create-directory" | "create-file" | "rename";
+
+type OperationTarget = Pick<FileTreeNode, "kind" | "path">;
+
 function getBasename(path: string) {
   const segments = path.split("/").filter(Boolean);
   return segments.at(-1) ?? path;
@@ -173,12 +177,11 @@ export function FileTreePane({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isTruncated, setIsTruncated] = useState(false);
-  const [operationMode, setOperationMode] = useState<"create-directory" | "create-file" | "rename" | null>(
-    null,
-  );
+  const [operationMode, setOperationMode] = useState<OperationMode | null>(null);
   const [operationPath, setOperationPath] = useState("");
   const [internalRefreshKey, setInternalRefreshKey] = useState(0);
-  const [activeItem, setActiveItem] = useState<Pick<FileTreeNode, "kind" | "path"> | null>(null);
+  const [activeItem, setActiveItem] = useState<OperationTarget | null>(null);
+  const [actionMenuTarget, setActionMenuTarget] = useState<FileTreeNode | null>(null);
   const [collapsedDirectories, setCollapsedDirectories] = useState<Set<string>>(
     () => new Set(),
   );
@@ -241,6 +244,7 @@ export function FileTreePane({
   useEffect(() => {
     setCollapsedDirectories(new Set());
     setActiveItem(null);
+    setActionMenuTarget(null);
     setOperationMode(null);
     setOperationPath("");
   }, [workspaceRoot]);
@@ -268,7 +272,10 @@ export function FileTreePane({
     });
   }
 
-  function selectedOperationTarget() {
+  function selectedOperationTarget(target?: OperationTarget | null) {
+    if (target) {
+      return target;
+    }
     if (activeItem) {
       return activeItem;
     }
@@ -284,25 +291,28 @@ export function FileTreePane({
     );
   }
 
-  function openOperationForm(mode: "create-directory" | "create-file" | "rename") {
+  function openOperationForm(mode: OperationMode, target?: OperationTarget | null) {
     setErrorMessage(null);
+    setActionMenuTarget(null);
     setOperationMode(mode);
     if (mode === "rename") {
-      const target = selectedOperationTarget();
-      if (!target) {
+      const operationTarget = selectedOperationTarget(target);
+      if (!operationTarget) {
         setErrorMessage("名前変更する項目を選択してください");
         setOperationMode(null);
         return;
       }
-      if (hasDirtyFile(target.path)) {
+      if (hasDirtyFile(operationTarget.path)) {
         setErrorMessage("未保存の変更があるファイルは削除または名前変更できません");
         setOperationMode(null);
         return;
       }
-      setOperationPath(target.path);
+      setActiveItem(operationTarget);
+      setOperationPath(operationTarget.path);
       return;
     }
-    setOperationPath("");
+
+    setOperationPath(target?.kind === "directory" ? `${target.path}/` : "");
   }
 
   async function runFileOperation(operation: FileOperationEvent) {
@@ -389,9 +399,10 @@ export function FileTreePane({
     });
   }
 
-  async function deleteSelectedItem() {
-    const target = selectedOperationTarget();
+  async function deleteSelectedItem(targetOverride?: OperationTarget | null) {
+    const target = selectedOperationTarget(targetOverride);
     setErrorMessage(null);
+    setActionMenuTarget(null);
 
     if (!target) {
       setErrorMessage("削除する項目を選択してください");
@@ -409,6 +420,21 @@ export function FileTreePane({
       operation: "delete",
       path: target.path,
     });
+  }
+
+  function activateTreeItem(node: FileTreeNode) {
+    setActiveItem({ kind: node.kind, path: node.path });
+    if (node.kind === "directory") {
+      toggleDirectory(node.path);
+      return;
+    }
+    onFileSelected(node.path);
+  }
+
+  function openActionMenu(node: FileTreeNode) {
+    setActiveItem({ kind: node.kind, path: node.path });
+    setActionMenuTarget(node);
+    setErrorMessage(null);
   }
 
   const operationSubmitLabel =
@@ -530,32 +556,100 @@ export function FileTreePane({
             const isDirectory = node.kind === "directory";
             const isExpanded =
               isDirectory && (isFiltering || !collapsedDirectories.has(node.path));
+            const isMenuOpen = actionMenuTarget?.path === node.path;
+            const menuLabel = `${node.name} の操作`;
+            const operationTarget = { kind: node.kind, path: node.path };
 
             return (
               <li key={node.path} role="presentation">
-                <button
-                  type="button"
+                <div
                   className={
                     isDirectory
                       ? "file-tree-row file-tree-directory"
                       : "file-tree-row file-tree-item"
                   }
                   role="treeitem"
+                  tabIndex={0}
+                  aria-label={node.name}
                   aria-current={selectedPath === node.path ? "true" : undefined}
                   aria-expanded={isDirectory ? isExpanded : undefined}
                   aria-level={depth + 1}
                   style={{ paddingInlineStart: `${10 + depth * 18}px` }}
                   onClick={() => {
-                    setActiveItem({ kind: node.kind, path: node.path });
-                    if (isDirectory) {
-                      toggleDirectory(node.path);
+                    activateTreeItem(node);
+                  }}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    openActionMenu(node);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      activateTreeItem(node);
                       return;
                     }
-                    onFileSelected(node.path);
+                    if (
+                      event.key === "ContextMenu" ||
+                      (event.key === "F10" && event.shiftKey)
+                    ) {
+                      event.preventDefault();
+                      openActionMenu(node);
+                    }
                   }}
                 >
-                  {node.name}
-                </button>
+                  <span className="file-tree-row-label">{node.name}</span>
+                  <button
+                    type="button"
+                    className="file-tree-action-button"
+                    aria-label={menuLabel}
+                    aria-haspopup="menu"
+                    aria-expanded={isMenuOpen}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openActionMenu(node);
+                    }}
+                  >
+                    ⋯
+                  </button>
+                </div>
+                {isMenuOpen ? (
+                  <div className="file-tree-action-menu" role="menu" aria-label={menuLabel}>
+                    {isDirectory ? (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => openOperationForm("create-file", operationTarget)}
+                        >
+                          ファイルを作成
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => openOperationForm("create-directory", operationTarget)}
+                        >
+                          ディレクトリを作成
+                        </button>
+                      </>
+                    ) : null}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => openOperationForm("rename", operationTarget)}
+                    >
+                      名前を変更
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        void deleteSelectedItem(operationTarget);
+                      }}
+                    >
+                      削除
+                    </button>
+                  </div>
+                ) : null}
               </li>
             );
           })}

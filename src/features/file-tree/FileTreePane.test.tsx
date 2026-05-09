@@ -2,6 +2,9 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FileTreePane } from "./FileTreePane";
 
+const originalFetch = globalThis.fetch;
+const originalConfirm = globalThis.confirm;
+
 const fileTreeResponse = {
   items: [
     { kind: "file", path: "README.md" },
@@ -23,13 +26,15 @@ function mockFileTreeFetch(body = fileTreeResponse) {
       }),
     ),
   );
-  vi.stubGlobal("fetch", fetchMock);
+  globalThis.fetch = fetchMock as typeof fetch;
   return fetchMock;
 }
 
 describe("FileTreePane", () => {
   afterEach(() => {
-    vi.unstubAllGlobals();
+    globalThis.fetch = originalFetch;
+    globalThis.confirm = originalConfirm;
+    vi.restoreAllMocks();
   });
 
   it("renders workspace files as an expandable hierarchical tree", async () => {
@@ -140,6 +145,102 @@ describe("FileTreePane", () => {
     });
   });
 
+  it("opens item action menus from file and directory rows", async () => {
+    const fetchMock = mockFileTreeFetch();
+    const onFileOperation = vi.fn();
+    globalThis.confirm = vi.fn(() => true) as typeof confirm;
+
+    render(
+      <FileTreePane
+        dirtyPaths={[]}
+        onFileOperation={onFileOperation}
+        onFileSelected={vi.fn()}
+        selectedPath={null}
+        workspaceRoot="/tmp/workspace"
+      />,
+    );
+
+    await screen.findByRole("treeitem", { name: "README.md" });
+    fireEvent.click(screen.getByRole("button", { name: "README.md の操作" }));
+
+    expect(screen.getByRole("menu", { name: "README.md の操作" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "名前を変更" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "削除" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "ファイルを作成" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "名前を変更" }));
+    expect(screen.getByLabelText("変更後のパス")).toHaveValue("README.md");
+
+    fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+    fireEvent.click(screen.getByRole("button", { name: "src の操作" }));
+
+    expect(screen.getByRole("menu", { name: "src の操作" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "ファイルを作成" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "ディレクトリを作成" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "名前を変更" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "削除" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "ファイルを作成" }));
+    expect(screen.getByLabelText("作成するパス")).toHaveValue("src/");
+
+    fireEvent.change(screen.getByLabelText("作成するパス"), {
+      target: { value: "src/new-file.ts" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "作成する" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/files/operations",
+        expect.objectContaining({
+          body: JSON.stringify({
+            kind: "file",
+            operation: "create",
+            path: "src/new-file.ts",
+            workspaceRoot: "/tmp/workspace",
+          }),
+          method: "POST",
+        }),
+      );
+    });
+  });
+
+  it("supports context menu and keyboard access for item actions", async () => {
+    const fetchMock = mockFileTreeFetch();
+    globalThis.confirm = vi.fn(() => true) as typeof confirm;
+
+    render(
+      <FileTreePane
+        dirtyPaths={[]}
+        onFileOperation={vi.fn()}
+        onFileSelected={vi.fn()}
+        selectedPath={null}
+        workspaceRoot="/tmp/workspace"
+      />,
+    );
+
+    const readme = await screen.findByRole("treeitem", { name: "README.md" });
+    fireEvent.contextMenu(readme);
+    fireEvent.click(screen.getByRole("menuitem", { name: "削除" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/files/operations",
+        expect.objectContaining({
+          body: JSON.stringify({
+            operation: "delete",
+            path: "README.md",
+            workspaceRoot: "/tmp/workspace",
+          }),
+          method: "POST",
+        }),
+      );
+    });
+
+    const sourceDirectory = screen.getByRole("treeitem", { name: "src" });
+    fireEvent.keyDown(sourceDirectory, { key: "F10", shiftKey: true });
+    expect(screen.getByRole("menu", { name: "src の操作" })).toBeInTheDocument();
+  });
+
   it("refreshes the file tree when the external refresh key changes", async () => {
     const fetchMock = mockFileTreeFetch();
 
@@ -172,7 +273,7 @@ describe("FileTreePane", () => {
   it("confirms destructive operations and blocks dirty open files", async () => {
     const fetchMock = mockFileTreeFetch();
     const onFileOperation = vi.fn();
-    vi.stubGlobal("confirm", vi.fn(() => true));
+    globalThis.confirm = vi.fn(() => true) as typeof confirm;
 
     render(
       <FileTreePane
