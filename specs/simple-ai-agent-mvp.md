@@ -152,7 +152,7 @@ type AgentProfile = {
   temperature?: number;
   maxOutputTokens?: number;
   stopWhen?: unknown;
-  activeTools?: Array<"Read" | "Edit" | "Create" | "Glob" | "Grep" | "Search">;
+  activeTools?: Array<"Read" | "Edit" | "Create" | "CreateDirectory" | "Glob" | "Grep" | "Search">;
 };
 ```
 
@@ -182,6 +182,7 @@ MVPではメインエージェントのみ実装してよい。ただし、実�
 Read(path: string)
 Edit(path: string, oldText: string, newText: string)
 Create(path: string, content: string)
+CreateDirectory(path: string)
 Glob(pattern: string)
 Grep(query: string, options?: GrepOptions)
 Search(query: string)
@@ -244,6 +245,30 @@ Apply時の動作:
 - 作成案作成後に対象ファイルが作成されていた場合はconflictとして返す。
 - 対象ファイルがエディターで未保存状態の場合はApply不可にし、先に保存または変更破棄を求める。
 
+### CreateDirectory
+
+新規ディレクトリ作成案を作成する。即時にディスクへ書き込まない。
+
+MVPでの作成動作:
+
+- `path`を受け取り、対象パスの新規ディレクトリ作成案を作成する。
+- ファイル作成の`Create`とは別ツールとして扱い、`content`は受け取らない。
+- 対象パスにファイルまたはディレクトリが既に存在する場合は作成案を拒否する。
+- 親ディレクトリが存在しない場合、MVPでは中間ディレクトリを暗黙に作らず作成案を拒否する。
+- プレビューはdiffではなく、作成予定ディレクトリのワークスペース相対パスを表示する。
+- ディレクトリ作成前にユーザー承認を必須にする。
+- 1回のAI応答で複数のディレクトリ作成案を作成してよい。
+- 複数の作成案がある場合も、Applyは1件ずつ行う。
+- ワークスペース相対パスのいずれかのセグメントが`.`から始まるディレクトリは作成案作成またはApply時に拒否する。
+
+Apply時の動作:
+
+- 対象パスにファイルまたはディレクトリがまだ存在しないことを再確認する。
+- 親ディレクトリが存在することを再確認する。
+- 確認後にのみディレクトリを作成する。
+- 作成案作成後に対象パスが作成されていた場合はconflictとして返す。
+- 作成成功後、ファイルツリーを最新状態へ更新する。
+
 ### Glob
 
 可能な限りローカル`ripgrep`のファイル一覧機能を使ってファイルを探す。
@@ -284,14 +309,15 @@ MVP実装では以下を許容する。
 ユーザー入力
   -> エージェントがEditを呼ぶ
   -> またはエージェントがCreateを呼ぶ
-  -> サーバーが編集案を作成する
-  -> チャットUIがdiffプレビューを表示する
+  -> またはエージェントがCreateDirectoryを呼ぶ
+  -> サーバーが編集案または作成案を作成する
+  -> チャットUIがdiffプレビューまたはディレクトリ作成プレビューを表示する
   -> ユーザーがApplyまたはRejectを選ぶ
   -> Apply時はconflict確認後にのみディスクへ書き込む
   -> エディターとファイル状態を更新する
 ```
 
-Rejectされた編集案も、Reject済みの提案として会話履歴に残す。
+Rejectされた編集案または作成案も、Reject済みの提案として会話履歴に残す。
 
 ## 会話履歴
 
@@ -383,7 +409,7 @@ Vitestで以下をテストする。
 - パス正規化とワークスペース外アクセス防止。
 - テキスト/バイナリ判定。
 - ツールスキーマ検証。
-- `Read`、`Edit`、`Glob`、`Grep`、`Search`サービスの挙動。
+- `Read`、`Edit`、`Create`、`CreateDirectory`、`Glob`、`Grep`、`Search`サービスの挙動。
 - 会話履歴の読み書き。
 
 Playwrightで以下をテストする。
