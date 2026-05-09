@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { resolveWorkspaceFilePath } from "../workspace/workspaceFilePaths";
 import { resolveWorkspaceRoot } from "../workspace/workspacePaths";
@@ -8,6 +8,12 @@ import type { EditProposal } from "./conversationSchemas";
 export type CreateEditProposalInput = {
   newText: string;
   oldText: string;
+  path: string;
+  workspaceRoot: string;
+};
+
+export type CreateFileProposalInput = {
+  content: string;
   path: string;
   workspaceRoot: string;
 };
@@ -31,6 +37,10 @@ function createProposalId(input: CreateEditProposalInput): string {
 
 function createDiff(path: string, oldText: string, newText: string): string {
   return [`--- ${path}`, `+++ ${path}`, "@@", `-${oldText}`, `+${newText}`].join("\n");
+}
+
+function createNewFileDiff(path: string, content: string): string {
+  return [`--- /dev/null`, `+++ ${path}`, "@@", ...content.split("\n").map((line) => `+${line}`)].join("\n");
 }
 
 function countExactOccurrences(text: string, needle: string): number {
@@ -102,6 +112,31 @@ async function resolveProposalPath(workspaceRoot: string, filePath: string) {
   };
 }
 
+async function resolveNewProposalPath(workspaceRoot: string, filePath: string) {
+  const resolvedWorkspaceRoot = await resolveWorkspaceRoot(workspaceRoot);
+  const resolvedPath = await resolveWorkspaceFilePath(resolvedWorkspaceRoot, filePath, {
+    rejectHiddenSegments: true,
+    requireExisting: false,
+  });
+
+  return {
+    absolutePath: resolvedPath.absolutePath,
+    workspaceRelativePath: resolvedPath.workspaceRelativePath,
+    workspaceRoot: resolvedWorkspaceRoot,
+  };
+}
+
+async function fileExists(absolutePath: string): Promise<boolean> {
+  return stat(absolutePath)
+    .then((stats) => stats.isFile())
+    .catch((error: unknown) => {
+      if (error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT") {
+        return false;
+      }
+      throw error;
+    });
+}
+
 export async function createEditProposalForWorkspace(
   input: CreateEditProposalInput,
 ): Promise<EditProposal> {
@@ -123,6 +158,7 @@ export async function createEditProposalForWorkspace(
     }),
     newText: input.newText,
     oldText: input.oldText,
+    operation: "edit",
     path: resolvedInput.workspaceRelativePath,
     status: "pending",
     title: `Edit ${resolvedInput.workspaceRelativePath}`,
@@ -130,13 +166,63 @@ export async function createEditProposalForWorkspace(
   };
 }
 
+export async function createFileProposalForWorkspace(
+  input: CreateFileProposalInput,
+): Promise<EditProposal> {
+  const resolvedInput = await resolveNewProposalPath(input.workspaceRoot, input.path);
+  if (await fileExists(resolvedInput.absolutePath)) {
+    throw new Error("Create proposal target file already exists");
+  }
+
+  const createdAt = nowIso();
+  return {
+    createdAt,
+    diff: createNewFileDiff(resolvedInput.workspaceRelativePath, input.content),
+    id: createProposalId({
+      newText: input.content,
+      oldText: "",
+      path: resolvedInput.workspaceRelativePath,
+      workspaceRoot: resolvedInput.workspaceRoot,
+    }),
+    newText: input.content,
+    oldText: "",
+    operation: "create",
+    path: resolvedInput.workspaceRelativePath,
+    status: "pending",
+    title: `Create ${resolvedInput.workspaceRelativePath}`,
+    updatedAt: createdAt,
+  };
+}
+
 export async function applyEditProposal(
   input: ApplyEditProposalInput,
 ): Promise<EditProposal> {
-  const resolvedInput = await resolveProposalPath(input.workspaceRoot, input.proposal.path);
+  const resolvedInput =
+    input.proposal.operation === "create"
+      ? await resolveNewProposalPath(input.workspaceRoot, input.proposal.path)
+      : await resolveProposalPath(input.workspaceRoot, input.proposal.path);
 
   if (isDirtyPath(resolvedInput.workspaceRelativePath, input.dirtyPaths)) {
     throw new Error("Cannot apply edit proposal while the target file has unsaved editor changes");
+  }
+
+  if (input.proposal.operation === "create") {
+    const updatedAt = nowIso();
+    if (await fileExists(resolvedInput.absolutePath)) {
+      return {
+        ...input.proposal,
+        status: "conflict",
+        updatedAt,
+      };
+    }
+
+    await mkdir(path.dirname(resolvedInput.absolutePath), { recursive: true });
+    await writeFile(resolvedInput.absolutePath, input.proposal.newText, "utf8");
+    return {
+      ...input.proposal,
+      status: "applied",
+      updatedAt,
+    };
   }
 
   const currentContent = await readWorkspaceTextFile(resolvedInput.absolutePath);

@@ -1,7 +1,9 @@
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 import {
+  createFileProposalForWorkspace,
   createEditProposalForWorkspace,
+  type CreateFileProposalInput,
   type CreateEditProposalInput,
 } from "../ai-chat/editProposalService";
 import { editProposalSchema, type EditProposal } from "../ai-chat/conversationSchemas";
@@ -30,10 +32,17 @@ export const editToolInputSchema = z.object({
   newText: z.string(),
 });
 
+export const createToolInputSchema = z.object({
+  path: z.string().min(1),
+  content: z.string(),
+});
+
 export type EditToolInput = z.infer<typeof editToolInputSchema>;
+export type CreateToolInput = z.infer<typeof createToolInputSchema>;
 
 type AgentToolServices = {
   createEditProposal?: (input: CreateEditProposalInput) => Promise<EditProposal> | EditProposal;
+  createFileProposal?: (input: CreateFileProposalInput) => Promise<EditProposal> | EditProposal;
   globWorkspace?: (input: GlobToolInput) => Promise<GlobToolOutput>;
   grepWorkspace?: (input: GrepToolInput) => Promise<GrepToolOutput>;
   readWorkspaceFile?: (input: ReadToolInput) => Promise<ReadToolOutput>;
@@ -73,6 +82,7 @@ export function createInMemoryEditProposal(input: CreateEditProposalInput): Edit
 export function createAgentTools(options: CreateAgentToolsOptions): ToolSet {
   const services = {
     createEditProposal: options.createEditProposal ?? createEditProposalForWorkspace,
+    createFileProposal: options.createFileProposal ?? createFileProposalForWorkspace,
     globWorkspace: options.globWorkspace ?? globWorkspace,
     grepWorkspace: options.grepWorkspace ?? grepWorkspace,
     readWorkspaceFile: options.readWorkspaceFile ?? readWorkspaceFile,
@@ -105,6 +115,12 @@ export function createAgentTools(options: CreateAgentToolsOptions): ToolSet {
         "Create a pending edit proposal for a single exact text replacement. This does not write files.",
       inputSchema: editToolInputSchema,
       execute: (input) => services.createEditProposal({ ...input, workspaceRoot: options.workspaceRoot }),
+    }),
+    Create: tool({
+      description:
+        "Create a pending proposal for a new text file. This does not write files until the user applies it.",
+      inputSchema: createToolInputSchema,
+      execute: (input) => services.createFileProposal({ ...input, workspaceRoot: options.workspaceRoot }),
     }),
   };
 }

@@ -146,7 +146,7 @@ type AgentProfile = {
   temperature?: number;
   maxOutputTokens?: number;
   stopWhen?: unknown;
-  activeTools?: Array<"Read" | "Edit" | "Glob" | "Grep" | "Search">;
+  activeTools?: Array<"Read" | "Edit" | "Create" | "Glob" | "Grep" | "Search">;
 };
 ```
 
@@ -175,6 +175,7 @@ MVPではメインエージェントのみ実装してよい。ただし、実�
 ```ts
 Read(path: string)
 Edit(path: string, oldText: string, newText: string)
+Create(path: string, content: string)
 Glob(pattern: string)
 Grep(query: string, options?: GrepOptions)
 Search(query: string)
@@ -216,6 +217,27 @@ Apply時の動作:
 - 編集案作成後にファイルが変更されていた場合はconflictとして返す。
 - 対象ファイルがエディターで未保存状態の場合はApply不可にし、先に保存または変更破棄を求める。
 
+### Create
+
+新規ファイル作成案を作成する。即時にディスクへ書き込まない。
+
+MVPでの作成動作:
+
+- `path`と`content`を受け取り、対象パスの新規ファイル作成案を作成する。
+- 対象ファイルが既に存在する場合は作成案を拒否する。
+- diffプレビューは`/dev/null`から対象ファイルへの追加として生成する。
+- ファイルへの書き込み前にユーザー承認を必須にする。
+- 1回のAI応答で複数の作成案を作成してよい。
+- 複数の作成案がある場合も、Applyは1件ずつ行う。
+- ワークスペース相対パスのいずれかのセグメントが`.`から始まるファイルは作成案作成またはApply時に拒否する。
+
+Apply時の動作:
+
+- 対象ファイルがまだ存在しないことを再確認する。
+- 確認後にのみ書き込む。
+- 作成案作成後に対象ファイルが作成されていた場合はconflictとして返す。
+- 対象ファイルがエディターで未保存状態の場合はApply不可にし、先に保存または変更破棄を求める。
+
 ### Glob
 
 可能な限りローカル`ripgrep`のファイル一覧機能を使ってファイルを探す。
@@ -255,6 +277,7 @@ MVP実装では以下を許容する。
 ```text
 ユーザー入力
   -> エージェントがEditを呼ぶ
+  -> またはエージェントがCreateを呼ぶ
   -> サーバーが編集案を作成する
   -> チャットUIがdiffプレビューを表示する
   -> ユーザーがApplyまたはRejectを選ぶ

@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   applyEditProposal,
+  createFileProposalForWorkspace,
   createEditProposalForWorkspace,
   rejectEditProposal,
 } from "./editProposalService";
@@ -34,6 +35,33 @@ describe("edit proposal service", () => {
       expect(proposal.diff).toContain("-old text");
       expect(proposal.diff).toContain("+new text");
       expect(readFileSync(filePath, "utf8")).toBe("hello old text\n");
+    } finally {
+      workspace.cleanup();
+    }
+  });
+
+  it("creates a pending proposal for a new file without writing it", async () => {
+    const workspace = createWorkspace();
+    try {
+      const filePath = path.join(workspace.workspaceRoot, "docs", "new.md");
+
+      const proposal = await createFileProposalForWorkspace({
+        content: "# New file\n",
+        path: "docs/new.md",
+        workspaceRoot: workspace.workspaceRoot,
+      });
+
+      expect(proposal).toMatchObject({
+        newText: "# New file\n",
+        oldText: "",
+        operation: "create",
+        path: "docs/new.md",
+        status: "pending",
+        title: "Create docs/new.md",
+      });
+      expect(proposal.diff).toContain("--- /dev/null");
+      expect(proposal.diff).toContain("+++ docs/new.md");
+      expect(() => readFileSync(filePath, "utf8")).toThrow();
     } finally {
       workspace.cleanup();
     }
@@ -81,6 +109,7 @@ describe("edit proposal service", () => {
             id: "proposal-1",
             newText: "new",
             oldText: "old",
+            operation: "edit",
             path: ".hidden/note.txt",
             status: "pending",
             title: "Edit .hidden/note.txt",
@@ -89,6 +118,23 @@ describe("edit proposal service", () => {
           workspaceRoot: workspace.workspaceRoot,
         }),
       ).rejects.toThrow("Hidden path segments");
+    } finally {
+      workspace.cleanup();
+    }
+  });
+
+  it("rejects create proposals for existing files", async () => {
+    const workspace = createWorkspace();
+    try {
+      writeFileSync(path.join(workspace.workspaceRoot, "note.txt"), "already exists", "utf8");
+
+      await expect(
+        createFileProposalForWorkspace({
+          content: "new",
+          path: "note.txt",
+          workspaceRoot: workspace.workspaceRoot,
+        }),
+      ).rejects.toThrow("already exists");
     } finally {
       workspace.cleanup();
     }
@@ -108,6 +154,7 @@ describe("edit proposal service", () => {
           id: "proposal-1",
           newText: "new",
           oldText: "old",
+          operation: "edit",
           path: "note.txt",
           status: "pending",
           title: "Edit note.txt",
@@ -118,6 +165,64 @@ describe("edit proposal service", () => {
 
       expect(result.status).toBe("applied");
       expect(readFileSync(filePath, "utf8")).toBe("before new after");
+    } finally {
+      workspace.cleanup();
+    }
+  });
+
+  it("applies a pending create proposal by writing the new file once", async () => {
+    const workspace = createWorkspace();
+    try {
+      const result = await applyEditProposal({
+        dirtyPaths: [],
+        proposal: {
+          createdAt: "2026-05-09T00:00:00.000Z",
+          diff: "",
+          id: "proposal-1",
+          newText: "# New file\n",
+          oldText: "",
+          operation: "create",
+          path: "docs/new.md",
+          status: "pending",
+          title: "Create docs/new.md",
+          updatedAt: "2026-05-09T00:00:00.000Z",
+        },
+        workspaceRoot: workspace.workspaceRoot,
+      });
+
+      expect(result.status).toBe("applied");
+      expect(readFileSync(path.join(workspace.workspaceRoot, "docs", "new.md"), "utf8")).toBe(
+        "# New file\n",
+      );
+    } finally {
+      workspace.cleanup();
+    }
+  });
+
+  it("marks create proposals as conflict when the target appears before apply", async () => {
+    const workspace = createWorkspace();
+    try {
+      writeFileSync(path.join(workspace.workspaceRoot, "docs.md"), "existing", "utf8");
+
+      const result = await applyEditProposal({
+        dirtyPaths: [],
+        proposal: {
+          createdAt: "2026-05-09T00:00:00.000Z",
+          diff: "",
+          id: "proposal-1",
+          newText: "new",
+          oldText: "",
+          operation: "create",
+          path: "docs.md",
+          status: "pending",
+          title: "Create docs.md",
+          updatedAt: "2026-05-09T00:00:00.000Z",
+        },
+        workspaceRoot: workspace.workspaceRoot,
+      });
+
+      expect(result.status).toBe("conflict");
+      expect(readFileSync(path.join(workspace.workspaceRoot, "docs.md"), "utf8")).toBe("existing");
     } finally {
       workspace.cleanup();
     }
@@ -136,6 +241,7 @@ describe("edit proposal service", () => {
           id: "proposal-1",
           newText: "new",
           oldText: "old",
+          operation: "edit",
           path: "note.txt",
           status: "pending",
           title: "Edit note.txt",
@@ -164,6 +270,7 @@ describe("edit proposal service", () => {
             id: "proposal-1",
             newText: "new",
             oldText: "old",
+            operation: "edit",
             path: "note.txt",
             status: "pending",
             title: "Edit note.txt",
@@ -184,6 +291,7 @@ describe("edit proposal service", () => {
       id: "proposal-1",
       newText: "new",
       oldText: "old",
+      operation: "edit",
       path: "note.txt",
       status: "pending",
       title: "Edit note.txt",

@@ -113,4 +113,59 @@ describe("agent chat API", () => {
       rmSync(workspaceRoot, { force: true, recursive: true });
     }
   });
+
+  it("persists Create tool results as pending create proposals", async () => {
+    const dataRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-chat-api-"));
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-workspace-"));
+    const conversation = await createConversation({ dataRoot, workspaceRoot });
+    const runAgentLoop = vi.fn(async function* () {
+      yield {
+        output: {
+          diff: "--- /dev/null\n+++ docs/new.md\n@@\n+# New file",
+          newText: "# New file\n",
+          oldText: "",
+          operation: "create",
+          path: "docs/new.md",
+          title: "Create docs/new.md",
+        },
+        toolCallId: "call-1",
+        toolName: "Create",
+        type: "tool-result" as const,
+      };
+      yield { text: "新規ファイル作成案を作成しました。", type: "text-delta" as const };
+    });
+    const handler = createAgentChatApiHandler({
+      dataRoot,
+      modelProvider: { getLanguageModel: vi.fn() },
+      runAgentLoop,
+    });
+
+    try {
+      const response = await handler(
+        request(new URL("http://localhost/api/chat/messages"), {
+          body: JSON.stringify({
+            content: "docs/new.mdを作って",
+            conversationId: conversation.id,
+            workspaceRoot,
+          }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        }),
+      );
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.conversation.editProposals).toHaveLength(1);
+      expect(body.conversation.editProposals[0]).toMatchObject({
+        newText: "# New file\n",
+        oldText: "",
+        operation: "create",
+        path: "docs/new.md",
+        status: "pending",
+      });
+    } finally {
+      rmSync(dataRoot, { force: true, recursive: true });
+      rmSync(workspaceRoot, { force: true, recursive: true });
+    }
+  });
 });

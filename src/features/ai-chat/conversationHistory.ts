@@ -27,6 +27,7 @@ type AppendEditProposalOptions = ConversationHistoryOptions & {
   diff?: string;
   newText: string;
   oldText: string;
+  operation?: "edit" | "create";
   path: string;
   title?: string;
 };
@@ -164,6 +165,7 @@ export async function appendConversationEditProposal(
           id: randomUUID(),
           newText: options.newText,
           oldText: options.oldText,
+          operation: options.operation ?? "edit",
           path: options.path,
           status: "pending" as const,
           title: options.title,

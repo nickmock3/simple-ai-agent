@@ -61,9 +61,11 @@ function isEditProposalLike(value: unknown) {
       diff: true,
       newText: true,
       oldText: true,
+      operation: true,
       path: true,
       title: true,
     })
+    .partial({ operation: true })
     .safeParse(value);
 }
 
@@ -112,7 +114,10 @@ export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
         if (event.type === "text-delta") {
           assistantContent += event.text;
         }
-        if (event.type === "tool-result" && event.toolName === "Edit") {
+        if (
+          event.type === "tool-result" &&
+          (event.toolName === "Edit" || event.toolName === "Create")
+        ) {
           const parsedProposal = isEditProposalLike(event.output);
           if (parsedProposal.success) {
             editProposals.push(editProposalSchema.parse({
@@ -134,6 +139,7 @@ export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
           diff: proposal.diff,
           newText: proposal.newText,
           oldText: proposal.oldText,
+          operation: proposal.operation,
           path: proposal.path,
           title: proposal.title,
           workspaceRoot: parsedBody.data.workspaceRoot,

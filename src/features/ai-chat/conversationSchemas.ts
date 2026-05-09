@@ -13,6 +13,7 @@ export const editProposalSchema = z.object({
   id: z.string().min(1),
   newText: z.string(),
   oldText: z.string(),
+  operation: z.enum(["edit", "create"]).default("edit"),
   path: z.string().min(1),
   status: z.enum(["pending", "applied", "rejected", "conflict"]).default("pending"),
   title: z.string().min(1),
