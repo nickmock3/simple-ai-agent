@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { ChatPane } from "../features/ai-chat/ChatPane";
+import { ChatPane, type AppliedEditProposal } from "../features/ai-chat/ChatPane";
 import { EditorPane } from "../features/editor/EditorPane";
 import { FileTreePane } from "../features/file-tree/FileTreePane";
 import { WorkspaceBar } from "../features/workspace/WorkspaceBar";
@@ -9,14 +9,20 @@ export function App() {
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [dirtyPaths, setDirtyPaths] = useState<string[]>([]);
   const [editorRefreshKey, setEditorRefreshKey] = useState(0);
+  const [fileTreeRefreshKey, setFileTreeRefreshKey] = useState(0);
 
   const handleDirtyStateChange = useCallback((path: string | null, isDirty: boolean) => {
     setDirtyPaths(path && isDirty ? [path] : []);
   }, []);
 
   const handleAppliedEdit = useCallback(
-    (path: string) => {
-      if (path === selectedPath) {
+    (proposal: AppliedEditProposal) => {
+      if (proposal.operation === "createDirectory") {
+        setFileTreeRefreshKey((current) => current + 1);
+        return;
+      }
+
+      if (proposal.path === selectedPath) {
         setEditorRefreshKey((current) => current + 1);
       }
     },
@@ -65,12 +71,14 @@ export function App() {
           setSelectedPath(null);
           setDirtyPaths([]);
           setEditorRefreshKey(0);
+          setFileTreeRefreshKey(0);
         }}
       />
       <section className="three-pane-layout" aria-label="エディターワークスペース">
         <FileTreePane
           dirtyPaths={dirtyPaths}
           onFileOperation={handleFileOperation}
+          refreshKey={fileTreeRefreshKey}
           workspaceRoot={workspaceRoot}
           selectedPath={selectedPath}
           onFileSelected={(path) => {

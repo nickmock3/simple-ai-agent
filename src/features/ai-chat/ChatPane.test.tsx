@@ -494,7 +494,10 @@ describe("ChatPane", () => {
         headers: { "content-type": "application/json" },
         method: "PATCH",
       });
-      expect(onAppliedEdit).toHaveBeenCalledWith("docs");
+      expect(onAppliedEdit).toHaveBeenCalledWith({
+        operation: "createDirectory",
+        path: "docs",
+      });
     });
   });
 

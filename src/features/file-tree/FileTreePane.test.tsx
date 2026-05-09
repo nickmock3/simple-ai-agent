@@ -140,6 +140,35 @@ describe("FileTreePane", () => {
     });
   });
 
+  it("refreshes the file tree when the external refresh key changes", async () => {
+    const fetchMock = mockFileTreeFetch();
+
+    const { rerender } = render(
+      <FileTreePane
+        onFileSelected={vi.fn()}
+        selectedPath={null}
+        workspaceRoot="/tmp/workspace"
+        refreshKey={0}
+      />,
+    );
+
+    await screen.findByRole("treeitem", { name: "README.md" });
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).includes("/api/files/tree"))).toHaveLength(1);
+
+    rerender(
+      <FileTreePane
+        onFileSelected={vi.fn()}
+        selectedPath={null}
+        workspaceRoot="/tmp/workspace"
+        refreshKey={1}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.filter(([input]) => String(input).includes("/api/files/tree"))).toHaveLength(2);
+    });
+  });
+
   it("confirms destructive operations and blocks dirty open files", async () => {
     const fetchMock = mockFileTreeFetch();
     const onFileOperation = vi.fn();

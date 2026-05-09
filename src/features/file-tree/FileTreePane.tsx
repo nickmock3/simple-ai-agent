@@ -41,6 +41,7 @@ type FileOperationEvent =
 type FileTreePaneProps = {
   dirtyPaths?: string[];
   onFileOperation?: (operation: FileOperationEvent) => void;
+  refreshKey?: number;
   workspaceRoot: string | null;
   selectedPath: string | null;
   onFileSelected(path: string): void;
@@ -162,6 +163,7 @@ function flattenVisibleTree(
 export function FileTreePane({
   dirtyPaths = [],
   onFileOperation,
+  refreshKey: externalRefreshKey = 0,
   workspaceRoot,
   selectedPath,
   onFileSelected,
@@ -175,7 +177,7 @@ export function FileTreePane({
     null,
   );
   const [operationPath, setOperationPath] = useState("");
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [internalRefreshKey, setInternalRefreshKey] = useState(0);
   const [activeItem, setActiveItem] = useState<Pick<FileTreeNode, "kind" | "path"> | null>(null);
   const [collapsedDirectories, setCollapsedDirectories] = useState<Set<string>>(
     () => new Set(),
@@ -234,7 +236,7 @@ export function FileTreePane({
       });
 
     return () => abortController.abort();
-  }, [filter, refreshKey, workspaceRoot]);
+  }, [externalRefreshKey, filter, internalRefreshKey, workspaceRoot]);
 
   useEffect(() => {
     setCollapsedDirectories(new Set());
@@ -330,7 +332,7 @@ export function FileTreePane({
 
       setOperationMode(null);
       setOperationPath("");
-      setRefreshKey((current) => current + 1);
+      setInternalRefreshKey((current) => current + 1);
       onFileOperation?.(operation);
     } catch (error) {
       setErrorMessage(

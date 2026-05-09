@@ -3,12 +3,15 @@ import {
   conversationListResponseSchema,
   conversationSchema,
   type Conversation,
+  type EditProposal,
 } from "./conversationSchemas";
 import type { ToolActivitySummary } from "./toolActivity";
 
+export type AppliedEditProposal = Pick<EditProposal, "operation" | "path">;
+
 type ChatPaneProps = {
   dirtyPaths?: string[];
-  onAppliedEdit?: (path: string) => void;
+  onAppliedEdit?: (proposal: AppliedEditProposal) => void;
   workspaceRoot: string | null;
 };
 
@@ -299,7 +302,10 @@ export function ChatPane({
       nextProposal?.status === "applied" &&
       previousProposal
     ) {
-      onAppliedEdit?.(previousProposal.path);
+      onAppliedEdit?.({
+        operation: previousProposal.operation,
+        path: previousProposal.path,
+      });
       return;
     }
 
