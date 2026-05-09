@@ -142,6 +142,81 @@ describe("ChatPane", () => {
     });
   });
 
+  it("places the accessible icon submit button in the composer footer", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({ activeConversation: null, conversations: [], errors: [] }),
+        { headers: { "content-type": "application/json" }, status: 200 },
+      ),
+    );
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    const input = await screen.findByPlaceholderText("ワークスペースについて質問");
+    const form = input.closest("form");
+    const footer = form?.querySelector(".chat-form-footer");
+    const sendButton = screen.getByRole("button", { name: "送信" });
+
+    expect(footer).not.toBeNull();
+    expect(footer).toContainElement(sendButton);
+    expect(sendButton).toHaveClass("send-action");
+    expect(sendButton).toHaveTextContent(/^$/);
+    expect(sendButton.querySelector("[aria-hidden='true']")).not.toBeNull();
+  });
+
+  it("submits the composer with the existing command-enter keyboard shortcut", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ activeConversation: null, conversations: [], errors: [] }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            conversation: {
+              createdAt: "2026-05-09T00:00:00.000Z",
+              editProposals: [],
+              id: "conv-keyboard",
+              lastOpenedAt: "2026-05-09T00:00:00.000Z",
+              messages: [
+                {
+                  content: "キーボード送信",
+                  createdAt: "2026-05-09T00:01:00.000Z",
+                  id: "msg-1",
+                  role: "user",
+                },
+              ],
+              title: "キーボード送信",
+              updatedAt: "2026-05-09T00:01:00.000Z",
+              workspaceId: "workspace",
+            },
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      );
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    const input = await screen.findByPlaceholderText("ワークスペースについて質問");
+    fireEvent.change(input, { target: { value: "キーボード送信" } });
+    fireEvent.keyDown(input, { key: "Enter", metaKey: true });
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenLastCalledWith("/api/chat/messages", {
+        body: JSON.stringify({
+          content: "キーボード送信",
+          conversationId: undefined,
+          workspaceRoot: "/tmp/workspace",
+        }),
+        headers: { accept: "application/x-ndjson", "content-type": "application/json" },
+        method: "POST",
+      });
+    });
+  });
+
   it("renders streamed tool activity while the agent is still responding", async () => {
     const stream = new ReadableStream({
       start(controller) {

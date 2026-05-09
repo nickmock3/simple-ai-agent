@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   conversationListResponseSchema,
   conversationSchema,
@@ -252,6 +252,15 @@ export function ChatPane({
     }
   }
 
+  function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || (!event.metaKey && !event.ctrlKey)) {
+      return;
+    }
+
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
+  }
+
   async function updateEditProposal(action: "applyEditProposal" | "rejectEditProposal", proposalId: string) {
     if (!workspaceRoot || !activeConversation) {
       return;
@@ -425,6 +434,7 @@ export function ChatPane({
         <textarea
           disabled={!workspaceRoot}
           onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={handleComposerKeyDown}
           placeholder="ワークスペースについて質問"
           value={draft}
         />
@@ -433,15 +443,15 @@ export function ChatPane({
           <button type="button" className="tool-action" disabled={!workspaceRoot}>
             Tools
           </button>
+          <button
+            className="send-action"
+            disabled={!workspaceRoot || isLoading || draft.trim() === ""}
+            type="submit"
+            aria-label="送信"
+          >
+            <span className="send-action-icon" aria-hidden="true" />
+          </button>
         </div>
-        <button
-          className="send-action"
-          disabled={!workspaceRoot || isLoading || draft.trim() === ""}
-          type="submit"
-          aria-label="送信"
-        >
-          &gt;
-        </button>
       </form>
       <div className="chat-disclaimer">
         <span>AI の回答は必ずしも正しいとは限りません。</span>

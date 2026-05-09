@@ -671,14 +671,13 @@ button {
 }
 
 .chat-form {
-  position: relative;
   display: grid;
   gap: 8px;
   margin-top: 18px;
   border: 1px solid #d8dee8;
   border-radius: 6px;
   background: #ffffff;
-  padding: 12px 64px 10px 12px;
+  padding: 12px;
 }
 
 .chat-form textarea {
@@ -692,7 +691,9 @@ button {
 .chat-form-footer {
   display: flex;
   align-items: center;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
 }
 
 .tool-action {
@@ -700,15 +701,22 @@ button {
 }
 
 .send-action {
-  position: absolute;
-  right: 14px;
-  top: 24px;
   display: grid;
+  flex: 0 0 auto;
+  margin-left: auto;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   border-radius: 8px;
   padding: 0;
+}
+
+.send-action-icon {
+  width: 10px;
+  height: 10px;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  transform: translateX(-1px) rotate(45deg);
 }
 
 .chat-disclaimer {
