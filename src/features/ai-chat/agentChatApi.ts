@@ -199,21 +199,7 @@ export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
         }
 
         let updatedConversation = withUserMessage;
-        for (const proposal of editProposals) {
-          updatedConversation = await appendConversationEditProposal({
-            conversationId: updatedConversation.id,
-            dataRoot,
-            diff: proposal.diff,
-            newText: proposal.newText,
-            oldText: proposal.oldText,
-            operation: proposal.operation,
-            path: proposal.path,
-            title: proposal.title,
-            workspaceRoot: parsedBody.data.workspaceRoot,
-          });
-        }
-
-        if (assistantContent.trim() || activityMap.size > 0) {
+        if (assistantContent.trim() || activityMap.size > 0 || editProposals.length > 0) {
           updatedConversation = await appendConversationMessage({
             content: assistantContent,
             conversationId: updatedConversation.id,
@@ -225,6 +211,21 @@ export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
 
         const assistantMessage = updatedConversation.messages.at(-1);
         if (assistantMessage?.role === "assistant") {
+          for (const proposal of editProposals) {
+            updatedConversation = await appendConversationEditProposal({
+              assistantMessageId: assistantMessage.id,
+              conversationId: updatedConversation.id,
+              dataRoot,
+              diff: proposal.diff,
+              newText: proposal.newText,
+              oldText: proposal.oldText,
+              operation: proposal.operation,
+              path: proposal.path,
+              title: proposal.title,
+              workspaceRoot: parsedBody.data.workspaceRoot,
+            });
+          }
+
           updatedConversation = await appendConversationToolActivities({
             conversationId: updatedConversation.id,
             dataRoot,

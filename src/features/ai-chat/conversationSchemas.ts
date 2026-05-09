@@ -8,6 +8,7 @@ export const conversationMessageSchema = z.object({
 });
 
 export const editProposalSchema = z.object({
+  assistantMessageId: z.string().min(1).optional(),
   createdAt: z.string().datetime(),
   diff: z.string(),
   id: z.string().min(1),

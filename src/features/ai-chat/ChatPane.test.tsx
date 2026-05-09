@@ -393,6 +393,64 @@ describe("ChatPane", () => {
     expect(screen.queryByLabelText("ツールの進行状況")).not.toBeInTheDocument();
   });
 
+  it("renders edit proposals inside the assistant message they belong to", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          activeConversation: {
+            createdAt: "2026-05-09T00:00:00.000Z",
+            editProposals: [
+              {
+                assistantMessageId: "assistant-1",
+                createdAt: "2026-05-09T00:00:00.000Z",
+                diff: "--- docs/new.md\n+++ docs/new.md\n@@\n+# New",
+                id: "proposal-1",
+                newText: "# New\n",
+                oldText: "",
+                operation: "create",
+                path: "docs/new.md",
+                status: "pending",
+                title: "Create docs/new.md",
+                updatedAt: "2026-05-09T00:00:00.000Z",
+              },
+            ],
+            id: "conv-proposals",
+            lastOpenedAt: "2026-05-09T00:00:00.000Z",
+            messages: [
+              {
+                content: "作って",
+                createdAt: "2026-05-09T00:01:00.000Z",
+                id: "user-1",
+                role: "user",
+              },
+              {
+                content: "作成案です。",
+                createdAt: "2026-05-09T00:01:01.000Z",
+                id: "assistant-1",
+                role: "assistant",
+              },
+            ],
+            title: "会話",
+            toolActivities: [],
+            updatedAt: "2026-05-09T00:01:01.000Z",
+            workspaceId: "workspace",
+          },
+          conversations: [],
+          errors: [],
+        }),
+        { headers: { "content-type": "application/json" }, status: 200 },
+      ),
+    );
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    const assistantMessage = (await screen.findByText("作成案です。")).closest(".assistant-message");
+    expect(assistantMessage).not.toBeNull();
+    expect(assistantMessage).toHaveTextContent("Create docs/new.md");
+    expect(assistantMessage).toHaveTextContent("+++ docs/new.md");
+    expect(screen.queryByLabelText("編集案")).not.toBeInTheDocument();
+  });
+
   it("shows pending edit proposal diffs and sends apply requests one proposal at a time", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
@@ -578,6 +636,100 @@ describe("ChatPane", () => {
         operation: "createDirectory",
         path: "docs",
       });
+    });
+  });
+
+  it("collapses an edit proposal after it is applied or rejected", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            activeConversation: {
+              createdAt: "2026-05-09T00:00:00.000Z",
+              editProposals: [
+                {
+                  assistantMessageId: "assistant-1",
+                  createdAt: "2026-05-09T00:00:00.000Z",
+                  diff: "--- note.txt\n+++ note.txt\n@@\n-old\n+new",
+                  id: "proposal-1",
+                  newText: "new",
+                  oldText: "old",
+                  path: "note.txt",
+                  status: "pending",
+                  title: "Edit note.txt",
+                  updatedAt: "2026-05-09T00:00:00.000Z",
+                },
+              ],
+              id: "conv-1",
+              lastOpenedAt: "2026-05-09T00:00:00.000Z",
+              messages: [
+                {
+                  content: "編集案です。",
+                  createdAt: "2026-05-09T00:00:00.000Z",
+                  id: "assistant-1",
+                  role: "assistant",
+                },
+              ],
+              title: "会話 1",
+              toolActivities: [],
+              updatedAt: "2026-05-09T00:00:00.000Z",
+              workspaceId: "workspace",
+            },
+            conversations: [],
+            errors: [],
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            conversation: {
+              createdAt: "2026-05-09T00:00:00.000Z",
+              editProposals: [
+                {
+                  assistantMessageId: "assistant-1",
+                  createdAt: "2026-05-09T00:00:00.000Z",
+                  diff: "--- note.txt\n+++ note.txt\n@@\n-old\n+new",
+                  id: "proposal-1",
+                  newText: "new",
+                  oldText: "old",
+                  path: "note.txt",
+                  status: "applied",
+                  title: "Edit note.txt",
+                  updatedAt: "2026-05-09T00:00:01.000Z",
+                },
+              ],
+              id: "conv-1",
+              lastOpenedAt: "2026-05-09T00:00:00.000Z",
+              messages: [
+                {
+                  content: "編集案です。",
+                  createdAt: "2026-05-09T00:00:00.000Z",
+                  id: "assistant-1",
+                  role: "assistant",
+                },
+              ],
+              title: "会話 1",
+              toolActivities: [],
+              updatedAt: "2026-05-09T00:00:01.000Z",
+              workspaceId: "workspace",
+            },
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      );
+
+    render(<ChatPane dirtyPaths={[]} workspaceRoot="/tmp/workspace" />);
+
+    expect(await screen.findByText((text) => text.includes("-old"))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("applied")).toBeInTheDocument();
+      expect(screen.queryByText((text) => text.includes("-old"))).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
     });
   });
 

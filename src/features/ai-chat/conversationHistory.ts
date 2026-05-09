@@ -28,6 +28,7 @@ type AppendMessageOptions = ConversationHistoryOptions & {
 };
 
 type AppendEditProposalOptions = ConversationHistoryOptions & {
+  assistantMessageId?: string;
   conversationId: string;
   diff?: string;
   newText: string;
@@ -171,6 +172,7 @@ export async function appendConversationEditProposal(
   const proposal =
     options.diff && options.title
       ? {
+          assistantMessageId: options.assistantMessageId,
           createdAt: nowIso(),
           diff: options.diff,
           id: randomUUID(),
@@ -182,12 +184,15 @@ export async function appendConversationEditProposal(
           title: options.title,
           updatedAt: nowIso(),
         }
-      : await createEditProposalForWorkspace({
-          newText: options.newText,
-          oldText: options.oldText,
-          path: options.path,
-          workspaceRoot: options.workspaceRoot,
-        });
+      : {
+          ...(await createEditProposalForWorkspace({
+            newText: options.newText,
+            oldText: options.oldText,
+            path: options.path,
+            workspaceRoot: options.workspaceRoot,
+          })),
+          assistantMessageId: options.assistantMessageId,
+        };
   const updated: Conversation = {
     ...conversation,
     editProposals: [...conversation.editProposals, proposal],

@@ -342,6 +342,25 @@ export function ChatPane({
       ) ?? []
     );
   }
+  function lastAssistantMessageId() {
+    let messageId: string | undefined;
+    for (const message of activeConversation?.messages ?? []) {
+      if (message.role === "assistant") {
+        messageId = message.id;
+      }
+    }
+    return messageId;
+  }
+  function editProposalsForMessage(messageId: string) {
+    const fallbackMessageId = lastAssistantMessageId();
+    return (
+      activeConversation?.editProposals.filter(
+        (proposal) =>
+          proposal.assistantMessageId === messageId ||
+          (!proposal.assistantMessageId && messageId === fallbackMessageId),
+      ) ?? []
+    );
+  }
   function renderToolActivities(
     activities: Array<ToolActivitySummary | Conversation["toolActivities"][number]>,
   ) {
@@ -365,6 +384,58 @@ export function ChatPane({
       </div>
     );
   }
+  function renderEditProposals(proposals: EditProposal[]) {
+    if (proposals.length === 0) {
+      return null;
+    }
+
+    return (
+      <div className="message-edit-proposals">
+        {proposals.map((proposal) => {
+          const isTargetDirty = dirtyPathSet.has(proposal.path);
+          const isPending = proposal.status === "pending";
+          const canApply = isPending && !isTargetDirty;
+          return (
+            <section className={`edit-proposal is-${proposal.status}`} key={proposal.id}>
+              <div className="edit-proposal-heading">
+                <h3>{proposal.title}</h3>
+                <span className={`edit-proposal-status is-${proposal.status}`}>
+                  {proposal.status}
+                </span>
+              </div>
+              {isPending ? (
+                <>
+                  <pre>{proposal.diff}</pre>
+                  {isTargetDirty ? (
+                    <p className="pane-warning">保存または破棄してからApplyしてください。</p>
+                  ) : null}
+                  <div className="edit-proposal-actions">
+                    <button
+                      className="secondary-action"
+                      disabled={!canApply}
+                      onClick={() => void updateEditProposal("applyEditProposal", proposal.id)}
+                      type="button"
+                    >
+                      Apply
+                    </button>
+                    <button
+                      className="secondary-action"
+                      onClick={() => void updateEditProposal("rejectEditProposal", proposal.id)}
+                      type="button"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                </>
+              ) : null}
+            </section>
+          );
+        })}
+      </div>
+    );
+  }
+  const orphanEditProposals =
+    activeConversation && lastAssistantMessageId() === undefined ? activeConversation.editProposals : [];
 
   return (
     <aside className="pane chat-pane" aria-label="AIチャット">
@@ -420,7 +491,12 @@ export function ChatPane({
               <article className={`${message.role}-message`} key={message.id}>
                 {message.content ? <div>{message.content}</div> : null}
                 {message.role === "assistant"
-                  ? renderToolActivities(persistedToolActivitiesForMessage(message.id))
+                  ? (
+                      <>
+                        {renderToolActivities(persistedToolActivitiesForMessage(message.id))}
+                        {renderEditProposals(editProposalsForMessage(message.id))}
+                      </>
+                    )
                   : null}
               </article>
             ))
@@ -435,47 +511,12 @@ export function ChatPane({
               {renderToolActivities(streamToolActivities)}
             </article>
           ) : null}
+          {orphanEditProposals.length ? (
+            <article className="assistant-message">
+              {renderEditProposals(orphanEditProposals)}
+            </article>
+          ) : null}
         </div>
-        {activeConversation?.editProposals.length ? (
-          <div className="edit-proposal-list" aria-label="編集案">
-            {activeConversation.editProposals.map((proposal) => {
-              const isTargetDirty = dirtyPathSet.has(proposal.path);
-              const canApply = proposal.status === "pending" && !isTargetDirty;
-              return (
-                <article className="edit-proposal" key={proposal.id}>
-                  <div className="edit-proposal-heading">
-                    <h3>{proposal.title}</h3>
-                    <span className={`edit-proposal-status is-${proposal.status}`}>
-                      {proposal.status}
-                    </span>
-                  </div>
-                  <pre>{proposal.diff}</pre>
-                  {isTargetDirty ? (
-                    <p className="pane-warning">保存または破棄してからApplyしてください。</p>
-                  ) : null}
-                  <div className="edit-proposal-actions">
-                    <button
-                      className="secondary-action"
-                      disabled={!canApply}
-                      onClick={() => void updateEditProposal("applyEditProposal", proposal.id)}
-                      type="button"
-                    >
-                      Apply
-                    </button>
-                    <button
-                      className="secondary-action"
-                      disabled={proposal.status !== "pending"}
-                      onClick={() => void updateEditProposal("rejectEditProposal", proposal.id)}
-                      type="button"
-                    >
-                      Reject
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        ) : null}
       </div>
       <form className="chat-form" onSubmit={handleSubmit}>
         <textarea

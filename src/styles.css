@@ -670,10 +670,10 @@ button {
   border-style: dashed;
 }
 
-.edit-proposal-list {
+.message-edit-proposals {
   display: grid;
   gap: 14px;
-  margin-top: 18px;
+  margin-top: 12px;
 }
 
 .edit-proposal {
