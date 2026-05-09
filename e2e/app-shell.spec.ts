@@ -10,6 +10,46 @@ test("opens the app shell", async ({ page }) => {
   await expect(page.getByRole("complementary", { name: "AIチャット" })).toBeVisible();
 });
 
+test("uses a light IDE chrome with a dark editor surface", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+
+  const visualShell = await page.evaluate(() => {
+    const styleOf = (selector: string) => {
+      const element = document.querySelector(selector);
+      if (!(element instanceof HTMLElement)) {
+        throw new Error(`Missing element: ${selector}`);
+      }
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return {
+        backgroundColor: style.backgroundColor,
+        borderColor: style.borderColor,
+        borderRadius: style.borderRadius,
+        color: style.color,
+        height: rect.height,
+        width: rect.width,
+      };
+    };
+
+    return {
+      chatPane: styleOf(".chat-pane"),
+      editorSurface: styleOf(".editor-surface"),
+      fileTreePane: styleOf(".file-tree-pane"),
+      layout: styleOf(".three-pane-layout"),
+      topBar: styleOf(".workspace-bar"),
+    };
+  });
+
+  expect(visualShell.topBar.height).toBeLessThanOrEqual(84);
+  expect(visualShell.layout.backgroundColor).toBe("rgb(226, 231, 238)");
+  expect(visualShell.fileTreePane.backgroundColor).toBe("rgb(250, 251, 253)");
+  expect(visualShell.editorSurface.backgroundColor).toBe("rgb(9, 17, 31)");
+  expect(visualShell.editorSurface.borderRadius).toBe("6px");
+  expect(visualShell.chatPane.backgroundColor).toBe("rgb(255, 255, 255)");
+  expect(visualShell.chatPane.width).toBeGreaterThan(340);
+});
+
 test("keeps file tree, editor, and chat scrolling independent inside the viewport", async ({
   page,
 }) => {

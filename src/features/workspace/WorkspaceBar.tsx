@@ -9,6 +9,13 @@ type WorkspaceBarProps = {
   onWorkspaceSelected(workspaceRoot: string): void;
 };
 
+function getWorkspaceName(workspaceRoot: string | null) {
+  if (!workspaceRoot) {
+    return "simple-ai-agent";
+  }
+  return workspaceRoot.split("/").filter(Boolean).at(-1) ?? workspaceRoot;
+}
+
 export function WorkspaceBar({
   workspaceRoot,
   onWorkspaceSelected,
@@ -46,9 +53,9 @@ export function WorkspaceBar({
 
   return (
     <header className="workspace-bar">
+      <div className="workspace-brand-mark" aria-hidden="true" />
       <div className="workspace-summary">
-        <p className="eyebrow">ワークスペース</p>
-        <h1>シンプルAIエージェント</h1>
+        <h1>{getWorkspaceName(workspaceRoot)}</h1>
         <p className="workspace-status">
           {workspaceRoot ? workspaceRoot : "未選択"}
         </p>
@@ -71,9 +78,24 @@ export function WorkspaceBar({
           </label>
         ) : null}
       </div>
+      <div className="workspace-actions">
+        <span className="save-indicator" aria-label="保存状態">
+          Saved
+        </span>
+        <button
+          type="button"
+          className="icon-action"
+          aria-label="ペイン表示を切り替え"
+        >
+          ||
+        </button>
+        <button type="button" className="icon-action" aria-label="表示設定">
+          *
+        </button>
+      </div>
       <button
         type="button"
-        className="primary-action"
+        className="primary-action workspace-open-action"
         disabled={isSelecting}
         onClick={selectWorkspace}
       >

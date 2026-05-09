@@ -149,12 +149,22 @@ export function EditorPane({
 
   return (
     <section className="pane editor-pane" aria-label="テキストエディター">
-      <div className="pane-heading">
-        <h2>エディター</h2>
-        <span>未保存の変更: {isDirty ? "あり" : "なし"}</span>
+      <div className="editor-tabs">
+        <div className="editor-tab" aria-current={openedPath ? "page" : undefined}>
+          <span aria-hidden="true">=</span>
+          <strong>{openedPath ?? "ファイル未選択"}</strong>
+          <span className="dirty-dot" aria-hidden={!isDirty}>
+            {isDirty ? "*" : ""}
+          </span>
+        </div>
+        <button type="button" className="icon-action" aria-label="新しいタブ">
+          +
+        </button>
       </div>
       <div className="editor-toolbar">
-        <span className="opened-path">{openedPath ?? "ファイル未選択"}</span>
+        <span className="opened-path">UTF-8</span>
+        <span className="opened-path">Ln 1, Col 1</span>
+        <span className="opened-path">Plain Text</span>
         <button
           type="button"
           className="secondary-action"
@@ -188,6 +198,11 @@ export function EditorPane({
           ワークスペースを選択し、テキストファイルを開くとここで編集できます。
         </div>
       )}
+      <div className="editor-status-bar">
+        <span>Ln 1, Col 1</span>
+        <span>Spaces: 2</span>
+        <span>{isDirty ? "Unsaved" : "Saved"}</span>
+      </div>
     </section>
   );
 }

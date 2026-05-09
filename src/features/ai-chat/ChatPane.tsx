@@ -213,8 +213,11 @@ export function ChatPane({
   return (
     <aside className="pane chat-pane" aria-label="AIチャット">
       <div className="pane-heading">
-        <h2>AIチャット</h2>
-        <span>{statusLabel}</span>
+        <h2>AI Chat</h2>
+        <div className="pane-heading-actions">
+          <span>{statusLabel}</span>
+          <span aria-hidden="true">...</span>
+        </div>
       </div>
       <div className="conversation-toolbar">
         <select
@@ -242,8 +245,9 @@ export function ChatPane({
           disabled={!workspaceRoot || isLoading}
           onClick={handleCreateConversation}
           type="button"
+          aria-label="新規会話"
         >
-          新規会話
+          New Chat +
         </button>
       </div>
       {error ? (
@@ -313,10 +317,25 @@ export function ChatPane({
           placeholder="ワークスペースについて質問"
           value={draft}
         />
-        <button disabled={!workspaceRoot || isLoading || draft.trim() === ""} type="submit">
-          送信
+        <div className="chat-form-footer">
+          <span>⌘↵ to send</span>
+          <button type="button" className="tool-action" disabled={!workspaceRoot}>
+            Tools
+          </button>
+        </div>
+        <button
+          className="send-action"
+          disabled={!workspaceRoot || isLoading || draft.trim() === ""}
+          type="submit"
+          aria-label="送信"
+        >
+          &gt;
         </button>
       </form>
+      <div className="chat-disclaimer">
+        <span>AI の回答は必ずしも正しいとは限りません。</span>
+        <span>gpt-4o</span>
+      </div>
     </aside>
   );
 }

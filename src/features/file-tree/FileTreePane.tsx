@@ -239,8 +239,15 @@ export function FileTreePane({
   return (
     <aside className="pane file-tree-pane" aria-label="ファイルツリー">
       <div className="pane-heading">
-        <h2>ファイル</h2>
-        <span>{items.length}/100</span>
+        <h2>EXPLORER</h2>
+        <div className="pane-heading-actions" aria-hidden="true">
+          <span>...</span>
+          <span>+</span>
+        </div>
+      </div>
+      <div className="workspace-tree-root">
+        <span>{workspaceRoot ? getBasename(workspaceRoot).toUpperCase() : "NO WORKSPACE"}</span>
+        <span className="file-count">{items.length}</span>
       </div>
       <label className="filter-field">
         <span>ファイルを絞り込む</span>
