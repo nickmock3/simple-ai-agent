@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { createDeepSeekModelProvider } from "./modelProvider";
 
 describe("DeepSeek model provider", () => {
-  it("reads DEEPSEEK_API_KEY and configures the OpenAI-compatible DeepSeek endpoint", () => {
+  it("reads DEEPSEEK_API_KEY and configures the OpenAI-compatible DeepSeek chat endpoint", () => {
     const calls: Array<{ apiKey: string; baseURL?: string; name?: string }> = [];
+    const chatCalls: string[] = [];
     const provider = createDeepSeekModelProvider({
       createOpenAIProvider: (settings) => {
         calls.push({
@@ -11,18 +12,24 @@ describe("DeepSeek model provider", () => {
           baseURL: settings.baseURL,
           name: settings.name,
         });
-        return ((modelId: string) => ({ modelId, provider: "test-deepseek" })) as never;
+        return {
+          chat: (modelId: string) => {
+            chatCalls.push(modelId);
+            return { modelId, provider: "test-deepseek-chat" };
+          },
+        } as never;
       },
       env: { DEEPSEEK_API_KEY: "test-key" },
     });
 
     expect(provider.getLanguageModel("deepseek-v4-pro")).toMatchObject({
       modelId: "deepseek-v4-pro",
-      provider: "test-deepseek",
+      provider: "test-deepseek-chat",
     });
     expect(calls).toEqual([
       { apiKey: "test-key", baseURL: "https://api.deepseek.com", name: "deepseek" },
     ]);
+    expect(chatCalls).toEqual(["deepseek-v4-pro"]);
   });
 
   it("allows the DeepSeek base URL to be overridden", () => {
@@ -30,7 +37,7 @@ describe("DeepSeek model provider", () => {
     const provider = createDeepSeekModelProvider({
       createOpenAIProvider: (settings) => {
         calls.push({ baseURL: settings.baseURL });
-        return ((modelId: string) => ({ modelId })) as never;
+        return { chat: (modelId: string) => ({ modelId }) } as never;
       },
       env: {
         DEEPSEEK_API_KEY: "test-key",

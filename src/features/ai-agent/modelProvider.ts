@@ -54,7 +54,7 @@ export function createDeepSeekModelProvider(
         apiKey,
         baseURL: env.SIMPLE_AI_AGENT_DEEPSEEK_BASE_URL ?? defaultDeepSeekBaseURL,
         name: "deepseek",
-      })(modelId);
+      }).chat(modelId as never);
     },
   };
 }
