@@ -269,40 +269,42 @@ export function FileTreePane({
       {workspaceRoot && !isLoading && !errorMessage && visibleFiles === 0 ? (
         <p className="pane-empty">表示できるファイルがありません。</p>
       ) : null}
-      <ul className="file-list" role="tree" aria-label="ファイルツリー">
-        {visibleRows.map(({ node, depth }) => {
-          const isDirectory = node.kind === "directory";
-          const isExpanded =
-            isDirectory && (isFiltering || !collapsedDirectories.has(node.path));
+      <div className="file-tree-scroll-area">
+        <ul className="file-list" role="tree" aria-label="ファイルツリー">
+          {visibleRows.map(({ node, depth }) => {
+            const isDirectory = node.kind === "directory";
+            const isExpanded =
+              isDirectory && (isFiltering || !collapsedDirectories.has(node.path));
 
-          return (
-            <li key={node.path} role="presentation">
-              <button
-                type="button"
-                className={
-                  isDirectory
-                    ? "file-tree-row file-tree-directory"
-                    : "file-tree-row file-tree-item"
-                }
-                role="treeitem"
-                aria-current={selectedPath === node.path ? "true" : undefined}
-                aria-expanded={isDirectory ? isExpanded : undefined}
-                aria-level={depth + 1}
-                style={{ paddingInlineStart: `${10 + depth * 18}px` }}
-                onClick={() => {
-                  if (isDirectory) {
-                    toggleDirectory(node.path);
-                    return;
+            return (
+              <li key={node.path} role="presentation">
+                <button
+                  type="button"
+                  className={
+                    isDirectory
+                      ? "file-tree-row file-tree-directory"
+                      : "file-tree-row file-tree-item"
                   }
-                  onFileSelected(node.path);
-                }}
-              >
-                {node.name}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                  role="treeitem"
+                  aria-current={selectedPath === node.path ? "true" : undefined}
+                  aria-expanded={isDirectory ? isExpanded : undefined}
+                  aria-level={depth + 1}
+                  style={{ paddingInlineStart: `${10 + depth * 18}px` }}
+                  onClick={() => {
+                    if (isDirectory) {
+                      toggleDirectory(node.path);
+                      return;
+                    }
+                    onFileSelected(node.path);
+                  }}
+                >
+                  {node.name}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </aside>
   );
 }

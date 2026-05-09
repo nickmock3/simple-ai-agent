@@ -9,3 +9,169 @@ test("opens the app shell", async ({ page }) => {
   await expect(page.getByRole("region", { name: "テキストエディター" })).toBeVisible();
   await expect(page.getByRole("complementary", { name: "AIチャット" })).toBeVisible();
 });
+
+test("keeps file tree, editor, and chat scrolling independent inside the viewport", async ({
+  page,
+}) => {
+  const now = new Date("2026-05-09T00:00:00.000Z").toISOString();
+  const workspaceRoot = "/tmp/simple-ai-agent-scroll-fixture";
+  const longContent = Array.from(
+    { length: 180 },
+    (_, index) => `line ${String(index + 1).padStart(3, "0")} ${"content ".repeat(12)}`,
+  ).join("\n");
+  const longDiff = Array.from(
+    { length: 80 },
+    (_, index) => `+ proposed change ${String(index + 1).padStart(2, "0")}`,
+  ).join("\n");
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.route("**/api/workspace/select", async (route) => {
+    await route.fulfill({
+      contentType: "application/json",
+      json: { workspaceRoot },
+    });
+  });
+  await page.route("**/api/files/tree**", async (route) => {
+    await route.fulfill({
+      contentType: "application/json",
+      json: {
+        items: Array.from({ length: 100 }, (_, index) => ({
+          kind: "file",
+          path: `src/deep/file-${String(index + 1).padStart(3, "0")}.ts`,
+        })),
+        limit: 100,
+        truncated: false,
+      },
+    });
+  });
+  await page.route("**/api/files/content**", async (route) => {
+    await route.fulfill({
+      contentType: "application/json",
+      json: {
+        content: longContent,
+        path: "src/deep/file-001.ts",
+      },
+    });
+  });
+  await page.route("**/api/conversations**", async (route) => {
+    await route.fulfill({
+      contentType: "application/json",
+      json: {
+        activeConversation: {
+          createdAt: now,
+          editProposals: [
+            {
+              createdAt: now,
+              diff: longDiff,
+              id: "proposal-1",
+              newText: "new",
+              oldText: "old",
+              operation: "edit",
+              path: "src/deep/file-001.ts",
+              status: "pending",
+              title: "Long edit proposal",
+              updatedAt: now,
+            },
+          ],
+          id: "conversation-1",
+          lastOpenedAt: now,
+          messages: Array.from({ length: 45 }, (_, index) => ({
+            content: `Assistant message ${index + 1}: ${"details ".repeat(18)}`,
+            createdAt: now,
+            id: `message-${index + 1}`,
+            role: index % 2 === 0 ? "assistant" : "user",
+          })),
+          title: "Long conversation",
+          updatedAt: now,
+          workspaceId: "workspace-1",
+        },
+        conversations: [
+          {
+            createdAt: now,
+            editProposals: [],
+            id: "conversation-1",
+            lastOpenedAt: now,
+            messages: [],
+            title: "Long conversation",
+            updatedAt: now,
+            workspaceId: "workspace-1",
+          },
+        ],
+        errors: [],
+      },
+    });
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "ワークスペースを開く" }).click();
+  await page.getByRole("treeitem", { name: "file-001.ts" }).click();
+
+  const scrollMetrics = await page.evaluate(() => {
+    const readMetrics = (selector: string) => {
+      const element = document.querySelector(selector);
+      if (!(element instanceof HTMLElement)) {
+        throw new Error(`Missing element: ${selector}`);
+      }
+
+      return {
+        clientHeight: element.clientHeight,
+        overflowY: getComputedStyle(element).overflowY,
+        scrollHeight: element.scrollHeight,
+      };
+    };
+
+    return {
+      chatContent: readMetrics(".chat-scroll-area"),
+      documentClientHeight: document.documentElement.clientHeight,
+      documentScrollHeight: document.documentElement.scrollHeight,
+      editor: readMetrics(".editor-surface"),
+      fileTree: readMetrics(".file-tree-scroll-area"),
+      layout: readMetrics(".three-pane-layout"),
+    };
+  });
+
+  expect(scrollMetrics.layout.clientHeight).toBeLessThanOrEqual(
+    scrollMetrics.documentClientHeight,
+  );
+  expect(scrollMetrics.documentScrollHeight).toBe(
+    scrollMetrics.documentClientHeight,
+  );
+
+  for (const metrics of [
+    scrollMetrics.fileTree,
+    scrollMetrics.editor,
+    scrollMetrics.chatContent,
+  ]) {
+    expect(metrics.overflowY).toMatch(/auto|scroll/);
+    expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
+  }
+
+  const before = await page.evaluate(() => ({
+    chat: document.querySelector(".chat-scroll-area")?.scrollTop ?? 0,
+    editor: document.querySelector(".editor-surface")?.scrollTop ?? 0,
+    fileTree: document.querySelector(".file-tree-scroll-area")?.scrollTop ?? 0,
+  }));
+
+  await page.locator(".file-tree-scroll-area").evaluate((element) => {
+    element.scrollTop = 500;
+  });
+  await page.locator(".editor-surface").evaluate((element) => {
+    element.scrollTop = 600;
+  });
+  await page.locator(".chat-scroll-area").evaluate((element) => {
+    element.scrollTop = 700;
+  });
+
+  const after = await page.evaluate(() => ({
+    chat: document.querySelector(".chat-scroll-area")?.scrollTop ?? 0,
+    documentTop: document.documentElement.scrollTop,
+    editor: document.querySelector(".editor-surface")?.scrollTop ?? 0,
+    fileTree: document.querySelector(".file-tree-scroll-area")?.scrollTop ?? 0,
+  }));
+
+  expect(before).toEqual({ chat: 0, editor: 0, fileTree: 0 });
+  expect(after.fileTree).toBeGreaterThan(0);
+  expect(after.editor).toBeGreaterThan(0);
+  expect(after.chat).toBeGreaterThan(0);
+  expect(after.documentTop).toBe(0);
+});

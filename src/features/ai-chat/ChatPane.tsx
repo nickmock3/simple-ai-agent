@@ -251,59 +251,61 @@ export function ChatPane({
           {error}
         </p>
       ) : null}
-      <div className="message-list" aria-label="会話履歴">
-        {activeConversation && activeConversation.messages.length > 0 ? (
-          activeConversation.messages.map((message) => (
-            <article className={`${message.role}-message`} key={message.id}>
-              {message.content}
-            </article>
-          ))
-        ) : (
-          <article className="assistant-message">
-            ワークスペースを開いた後、ファイル調査、ripgrep検索、編集案の作成をAIに依頼できます。
-          </article>
-        )}
-      </div>
-      {activeConversation?.editProposals.length ? (
-        <div className="edit-proposal-list" aria-label="編集案">
-          {activeConversation.editProposals.map((proposal) => {
-            const isTargetDirty = dirtyPathSet.has(proposal.path);
-            const canApply = proposal.status === "pending" && !isTargetDirty;
-            return (
-              <article className="edit-proposal" key={proposal.id}>
-                <div className="edit-proposal-heading">
-                  <h3>{proposal.title}</h3>
-                  <span className={`edit-proposal-status is-${proposal.status}`}>
-                    {proposal.status}
-                  </span>
-                </div>
-                <pre>{proposal.diff}</pre>
-                {isTargetDirty ? (
-                  <p className="pane-warning">保存または破棄してからApplyしてください。</p>
-                ) : null}
-                <div className="edit-proposal-actions">
-                  <button
-                    className="secondary-action"
-                    disabled={!canApply}
-                    onClick={() => void updateEditProposal("applyEditProposal", proposal.id)}
-                    type="button"
-                  >
-                    Apply
-                  </button>
-                  <button
-                    className="secondary-action"
-                    disabled={proposal.status !== "pending"}
-                    onClick={() => void updateEditProposal("rejectEditProposal", proposal.id)}
-                    type="button"
-                  >
-                    Reject
-                  </button>
-                </div>
+      <div className="chat-scroll-area">
+        <div className="message-list" aria-label="会話履歴">
+          {activeConversation && activeConversation.messages.length > 0 ? (
+            activeConversation.messages.map((message) => (
+              <article className={`${message.role}-message`} key={message.id}>
+                {message.content}
               </article>
-            );
-          })}
+            ))
+          ) : (
+            <article className="assistant-message">
+              ワークスペースを開いた後、ファイル調査、ripgrep検索、編集案の作成をAIに依頼できます。
+            </article>
+          )}
         </div>
-      ) : null}
+        {activeConversation?.editProposals.length ? (
+          <div className="edit-proposal-list" aria-label="編集案">
+            {activeConversation.editProposals.map((proposal) => {
+              const isTargetDirty = dirtyPathSet.has(proposal.path);
+              const canApply = proposal.status === "pending" && !isTargetDirty;
+              return (
+                <article className="edit-proposal" key={proposal.id}>
+                  <div className="edit-proposal-heading">
+                    <h3>{proposal.title}</h3>
+                    <span className={`edit-proposal-status is-${proposal.status}`}>
+                      {proposal.status}
+                    </span>
+                  </div>
+                  <pre>{proposal.diff}</pre>
+                  {isTargetDirty ? (
+                    <p className="pane-warning">保存または破棄してからApplyしてください。</p>
+                  ) : null}
+                  <div className="edit-proposal-actions">
+                    <button
+                      className="secondary-action"
+                      disabled={!canApply}
+                      onClick={() => void updateEditProposal("applyEditProposal", proposal.id)}
+                      type="button"
+                    >
+                      Apply
+                    </button>
+                    <button
+                      className="secondary-action"
+                      disabled={proposal.status !== "pending"}
+                      onClick={() => void updateEditProposal("rejectEditProposal", proposal.id)}
+                      type="button"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
       <form className="chat-form" onSubmit={handleSubmit}>
         <textarea
           disabled={!workspaceRoot}
