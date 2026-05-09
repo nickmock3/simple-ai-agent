@@ -150,12 +150,14 @@ export function ChatPane({
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [streamAssistantContent, setStreamAssistantContent] = useState("");
   const [streamToolActivities, setStreamToolActivities] = useState<ToolActivitySummary[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     setActiveConversation(null);
     setConversations([]);
+    setStreamAssistantContent("");
     setStreamToolActivities([]);
     setError(null);
 
@@ -208,6 +210,7 @@ export function ChatPane({
       return;
     }
     setError(null);
+    setStreamAssistantContent("");
     setStreamToolActivities([]);
     const conversation = await createNewConversation(workspaceRoot);
     setActiveConversation(conversation);
@@ -224,9 +227,13 @@ export function ChatPane({
     setIsLoading(true);
     const content = draft.trim();
     setDraft("");
+    setStreamAssistantContent("");
     setStreamToolActivities([]);
     try {
       const updated = await sendChatMessage(workspaceRoot, activeConversation?.id, content, {
+        onTextDelta: (text) => {
+          setStreamAssistantContent((current) => `${current}${text}`);
+        },
         onToolActivity: (activity) => {
           setStreamToolActivities((current) => {
             const index = current.findIndex((item) => item.toolCallId === activity.toolCallId);
@@ -245,9 +252,11 @@ export function ChatPane({
         updated,
         ...current.filter((item) => item.id !== updated.id),
       ]);
+      setStreamAssistantContent("");
       setStreamToolActivities([]);
     } catch (nextError) {
       setDraft(content);
+      setStreamAssistantContent("");
       setStreamToolActivities([]);
       setError(nextError instanceof Error ? nextError.message : "AI応答の生成に失敗しました。");
     } finally {
@@ -315,9 +324,46 @@ export function ChatPane({
   }
 
   const dirtyPathSet = new Set(dirtyPaths);
-  const visibleToolActivities = [...(activeConversation?.toolActivities ?? []), ...streamToolActivities];
   function toolActivityKey(activity: ToolActivitySummary | Conversation["toolActivities"][number]) {
     return "id" in activity ? activity.id : activity.toolCallId;
+  }
+  function persistedToolActivitiesForMessage(messageId: string) {
+    let lastAssistantMessageId: string | undefined;
+    for (const message of activeConversation?.messages ?? []) {
+      if (message.role === "assistant") {
+        lastAssistantMessageId = message.id;
+      }
+    }
+    return (
+      activeConversation?.toolActivities.filter(
+        (activity) =>
+          activity.assistantMessageId === messageId ||
+          (!activity.assistantMessageId && messageId === lastAssistantMessageId),
+      ) ?? []
+    );
+  }
+  function renderToolActivities(
+    activities: Array<ToolActivitySummary | Conversation["toolActivities"][number]>,
+  ) {
+    if (activities.length === 0) {
+      return null;
+    }
+
+    return (
+      <div className="message-tool-activities">
+        {activities.map((activity) => (
+          <section className="tool-activity" key={toolActivityKey(activity)}>
+            <div className="tool-activity-heading">
+              <h3>{activity.label}</h3>
+              <span className={`tool-activity-status is-${activity.status}`}>
+                {activity.status}
+              </span>
+            </div>
+            {activity.detail ? <p>{activity.detail}</p> : null}
+          </section>
+        ))}
+      </div>
+    );
   }
 
   return (
@@ -336,6 +382,7 @@ export function ChatPane({
           onChange={(event) => {
             const conversation =
               conversations.find((item) => item.id === event.target.value) ?? null;
+            setStreamAssistantContent("");
             setStreamToolActivities([]);
             setActiveConversation(conversation);
             if (workspaceRoot && conversation) {
@@ -371,7 +418,10 @@ export function ChatPane({
           {activeConversation && activeConversation.messages.length > 0 ? (
             activeConversation.messages.map((message) => (
               <article className={`${message.role}-message`} key={message.id}>
-                {message.content}
+                {message.content ? <div>{message.content}</div> : null}
+                {message.role === "assistant"
+                  ? renderToolActivities(persistedToolActivitiesForMessage(message.id))
+                  : null}
               </article>
             ))
           ) : (
@@ -379,22 +429,13 @@ export function ChatPane({
               ワークスペースを開いた後、ファイル調査、ripgrep検索、編集案の作成をAIに依頼できます。
             </article>
           )}
+          {isLoading && (streamAssistantContent || streamToolActivities.length > 0) ? (
+            <article className="assistant-message is-generating" aria-live="polite">
+              {streamAssistantContent ? <div>{streamAssistantContent}</div> : null}
+              {renderToolActivities(streamToolActivities)}
+            </article>
+          ) : null}
         </div>
-        {visibleToolActivities.length ? (
-          <div className="tool-activity-list" aria-label="ツールの進行状況">
-            {visibleToolActivities.map((activity) => (
-              <article className="tool-activity" key={toolActivityKey(activity)}>
-                <div className="tool-activity-heading">
-                  <h3>{activity.label}</h3>
-                  <span className={`tool-activity-status is-${activity.status}`}>
-                    {activity.status}
-                  </span>
-                </div>
-                {activity.detail ? <p>{activity.detail}</p> : null}
-              </article>
-            ))}
-          </div>
-        ) : null}
         {activeConversation?.editProposals.length ? (
           <div className="edit-proposal-list" aria-label="編集案">
             {activeConversation.editProposals.map((proposal) => {

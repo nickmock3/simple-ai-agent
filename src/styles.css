@@ -523,10 +523,10 @@ button {
   min-height: 0;
 }
 
-.tool-activity-list {
+.message-tool-activities {
   display: grid;
   gap: 10px;
-  margin-top: 18px;
+  margin-top: 12px;
 }
 
 .tool-activity {
@@ -600,6 +600,10 @@ button {
 
 .assistant-message {
   margin-right: 20px;
+}
+
+.assistant-message.is-generating {
+  border-style: dashed;
 }
 
 .edit-proposal-list {

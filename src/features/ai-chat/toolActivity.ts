@@ -3,6 +3,7 @@ import type { AgentLoopEvent } from "../ai-agent/runAgentLoop";
 export type ToolActivityStatus = "running" | "completed" | "failed";
 
 export type ToolActivity = {
+  assistantMessageId?: string;
   createdAt?: string;
   detail?: string;
   id?: string;
@@ -130,6 +131,7 @@ export function updateToolActivityRecord(
 ): Required<Pick<ToolActivity, "createdAt" | "id">> & ToolActivitySummary {
   return {
     ...summary,
+    assistantMessageId: previous?.assistantMessageId ?? summary.assistantMessageId,
     createdAt: previous?.createdAt ?? new Date().toISOString(),
     id: previous?.id ?? crypto.randomUUID(),
   };

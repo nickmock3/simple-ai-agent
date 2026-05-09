@@ -294,4 +294,67 @@ describe("agent chat API", () => {
       rmSync(workspaceRoot, { force: true, recursive: true });
     }
   });
+
+  it("associates persisted tool activity with the assistant message from the same response", async () => {
+    const dataRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-chat-api-"));
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-workspace-"));
+    const conversation = await createConversation({ dataRoot, workspaceRoot });
+    const runAgentLoop = vi.fn(async function* () {
+      yield {
+        input: { query: "runAgentLoop" },
+        toolCallId: "grep-1",
+        toolName: "Grep",
+        type: "tool-call" as const,
+      };
+      yield {
+        output: { matches: [{ line: "hidden raw result", path: "src/a.ts" }] },
+        toolCallId: "grep-1",
+        toolName: "Grep",
+        type: "tool-result" as const,
+      };
+      yield { text: "検索しました。", type: "text-delta" as const };
+    });
+    const handler = createAgentChatApiHandler({
+      dataRoot,
+      modelProvider: { getLanguageModel: vi.fn() },
+      runAgentLoop,
+    });
+
+    try {
+      const response = await handler(
+        request(new URL("http://localhost/api/chat/messages"), {
+          body: JSON.stringify({
+            content: "検索して",
+            conversationId: conversation.id,
+            workspaceRoot,
+          }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        }),
+      );
+      const body = await response.json();
+      const assistantMessage = body.conversation.messages.find(
+        (message: { role: string }) => message.role === "assistant",
+      );
+
+      expect(response.status).toBe(200);
+      expect(assistantMessage).toMatchObject({
+        content: "検索しました。",
+        id: expect.any(String),
+      });
+      expect(body.conversation.toolActivities).toEqual([
+        expect.objectContaining({
+          assistantMessageId: assistantMessage.id,
+          label: "Grep runAgentLoop",
+          status: "completed",
+          toolCallId: "grep-1",
+          toolName: "Grep",
+        }),
+      ]);
+      expect(JSON.stringify(body.conversation.toolActivities)).not.toContain("hidden raw result");
+    } finally {
+      rmSync(dataRoot, { force: true, recursive: true });
+      rmSync(workspaceRoot, { force: true, recursive: true });
+    }
+  });
 });

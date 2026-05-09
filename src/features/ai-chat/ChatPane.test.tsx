@@ -311,6 +311,86 @@ describe("ChatPane", () => {
     expect(await screen.findByText("Grep runAgentLoop")).toBeInTheDocument();
     expect(await screen.findByText("検索しました。")).toBeInTheDocument();
     expect(screen.getByText("completed")).toBeInTheDocument();
+    expect(screen.getByText("Grep runAgentLoop").closest(".assistant-message")).not.toBeNull();
+    expect(screen.queryByLabelText("ツールの進行状況")).not.toBeInTheDocument();
+  });
+
+  it("renders persisted tool activity inside the assistant message it belongs to", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          activeConversation: {
+            createdAt: "2026-05-09T00:00:00.000Z",
+            editProposals: [],
+            id: "conv-activity",
+            lastOpenedAt: "2026-05-09T00:00:00.000Z",
+            messages: [
+              {
+                content: "最初の質問",
+                createdAt: "2026-05-09T00:01:00.000Z",
+                id: "user-1",
+                role: "user",
+              },
+              {
+                content: "最初の回答",
+                createdAt: "2026-05-09T00:01:01.000Z",
+                id: "assistant-1",
+                role: "assistant",
+              },
+              {
+                content: "次の質問",
+                createdAt: "2026-05-09T00:02:00.000Z",
+                id: "user-2",
+                role: "user",
+              },
+              {
+                content: "次の回答",
+                createdAt: "2026-05-09T00:02:01.000Z",
+                id: "assistant-2",
+                role: "assistant",
+              },
+            ],
+            title: "会話",
+            toolActivities: [
+              {
+                assistantMessageId: "assistant-1",
+                createdAt: "2026-05-09T00:01:00.500Z",
+                detail: "1件",
+                id: "activity-1",
+                label: "Read README.md",
+                status: "completed",
+                toolCallId: "read-1",
+                toolName: "Read",
+              },
+              {
+                assistantMessageId: "assistant-2",
+                createdAt: "2026-05-09T00:02:00.500Z",
+                detail: "2件",
+                id: "activity-2",
+                label: "Grep runAgentLoop",
+                status: "completed",
+                toolCallId: "grep-1",
+                toolName: "Grep",
+              },
+            ],
+            updatedAt: "2026-05-09T00:02:01.000Z",
+            workspaceId: "workspace",
+          },
+          conversations: [],
+          errors: [],
+        }),
+        { headers: { "content-type": "application/json" }, status: 200 },
+      ),
+    );
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    const firstAssistant = await screen.findByText("最初の回答");
+    const secondAssistant = screen.getByText("次の回答");
+    expect(firstAssistant.closest("article")).toHaveTextContent("Read README.md");
+    expect(firstAssistant.closest("article")).not.toHaveTextContent("Grep runAgentLoop");
+    expect(secondAssistant.closest("article")).toHaveTextContent("Grep runAgentLoop");
+    expect(screen.queryByLabelText("ツールの進行状況")).not.toBeInTheDocument();
   });
 
   it("shows pending edit proposal diffs and sends apply requests one proposal at a time", async () => {

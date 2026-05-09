@@ -21,6 +21,7 @@ export const editProposalSchema = z.object({
 });
 
 export const toolActivitySchema = z.object({
+  assistantMessageId: z.string().min(1).optional(),
   createdAt: z.string().datetime(),
   detail: z.string().min(1).optional(),
   id: z.string().min(1),

@@ -85,8 +85,14 @@ function encodeNdjsonLine(value: unknown): Uint8Array {
   return new TextEncoder().encode(`${JSON.stringify(value)}\n`);
 }
 
-function activityListFromMap(activityMap: Map<string, ToolActivity>): ToolActivity[] {
-  return Array.from(activityMap.values()).sort((left, right) => {
+function activityListFromMap(
+  activityMap: Map<string, ToolActivity>,
+  assistantMessageId: string,
+): ToolActivity[] {
+  return Array.from(activityMap.values()).map((activity) => ({
+    ...activity,
+    assistantMessageId,
+  })).sort((left, right) => {
     const leftTime = Date.parse(left.createdAt);
     const rightTime = Date.parse(right.createdAt);
     return leftTime - rightTime;
@@ -207,7 +213,7 @@ export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
           });
         }
 
-        if (assistantContent.trim()) {
+        if (assistantContent.trim() || activityMap.size > 0) {
           updatedConversation = await appendConversationMessage({
             content: assistantContent,
             conversationId: updatedConversation.id,
@@ -217,12 +223,15 @@ export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
           });
         }
 
-        updatedConversation = await appendConversationToolActivities({
-          conversationId: updatedConversation.id,
-          dataRoot,
-          toolActivities: activityListFromMap(activityMap),
-          workspaceRoot: parsedBody.data.workspaceRoot,
-        });
+        const assistantMessage = updatedConversation.messages.at(-1);
+        if (assistantMessage?.role === "assistant") {
+          updatedConversation = await appendConversationToolActivities({
+            conversationId: updatedConversation.id,
+            dataRoot,
+            toolActivities: activityListFromMap(activityMap, assistantMessage.id),
+            workspaceRoot: parsedBody.data.workspaceRoot,
+          });
+        }
 
         const parsedConversation = conversationSchema.parse(updatedConversation);
         emit?.({ conversation: parsedConversation, type: "conversation" });
