@@ -14,11 +14,131 @@ const fileTreeResponseSchema = z.object({
 
 type FileTreeItem = z.infer<typeof fileTreeItemSchema>;
 
+type FileTreeNode = {
+  kind: "directory" | "file";
+  name: string;
+  path: string;
+  children: FileTreeNode[];
+};
+
 type FileTreePaneProps = {
   workspaceRoot: string | null;
   selectedPath: string | null;
   onFileSelected(path: string): void;
 };
+
+function getBasename(path: string) {
+  const segments = path.split("/").filter(Boolean);
+  return segments.at(-1) ?? path;
+}
+
+function ensureDirectory(
+  nodesByPath: Map<string, FileTreeNode>,
+  path: string,
+): FileTreeNode {
+  const existing = nodesByPath.get(path);
+  if (existing) {
+    return existing;
+  }
+
+  const node: FileTreeNode = {
+    kind: "directory",
+    name: getBasename(path),
+    path,
+    children: [],
+  };
+  nodesByPath.set(path, node);
+
+  const parentPath = path.split("/").slice(0, -1).join("/");
+  if (parentPath) {
+    ensureDirectory(nodesByPath, parentPath).children.push(node);
+  }
+
+  return node;
+}
+
+function buildTree(items: FileTreeItem[]) {
+  const rootNodes: FileTreeNode[] = [];
+  const nodesByPath = new Map<string, FileTreeNode>();
+
+  for (const item of items) {
+    const segments = item.path.split("/").filter(Boolean);
+    const parentPath = segments.slice(0, -1).join("/");
+
+    if (parentPath) {
+      ensureDirectory(nodesByPath, parentPath);
+    }
+
+    if (item.kind === "directory") {
+      ensureDirectory(nodesByPath, item.path);
+      continue;
+    }
+
+    if (!nodesByPath.has(item.path)) {
+      nodesByPath.set(item.path, {
+        kind: "file",
+        name: getBasename(item.path),
+        path: item.path,
+        children: [],
+      });
+    }
+  }
+
+  for (const node of nodesByPath.values()) {
+    const parentPath = node.path.split("/").slice(0, -1).join("/");
+    if (!parentPath) {
+      rootNodes.push(node);
+      continue;
+    }
+
+    const parentNode = nodesByPath.get(parentPath);
+    if (parentNode && !parentNode.children.some((child) => child.path === node.path)) {
+      parentNode.children.push(node);
+    }
+  }
+
+  const sortNodes = (nodes: FileTreeNode[]) => {
+    nodes.sort((left, right) => {
+      if (left.kind !== right.kind) {
+        return left.kind === "directory" ? -1 : 1;
+      }
+      return left.name.localeCompare(right.name);
+    });
+    for (const node of nodes) {
+      sortNodes(node.children);
+    }
+  };
+
+  sortNodes(rootNodes);
+  return rootNodes;
+}
+
+function flattenVisibleTree(
+  nodes: FileTreeNode[],
+  collapsedDirectories: Set<string>,
+  isFiltering: boolean,
+  depth = 0,
+): Array<{ node: FileTreeNode; depth: number }> {
+  return nodes.flatMap((node) => {
+    const row = { node, depth };
+    if (
+      node.kind === "file" ||
+      (!isFiltering && collapsedDirectories.has(node.path))
+    ) {
+      return [row];
+    }
+
+    return [
+      row,
+      ...flattenVisibleTree(
+        node.children,
+        collapsedDirectories,
+        isFiltering,
+        depth + 1,
+      ),
+    ];
+  });
+}
 
 export function FileTreePane({
   workspaceRoot,
@@ -30,6 +150,9 @@ export function FileTreePane({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isTruncated, setIsTruncated] = useState(false);
+  const [collapsedDirectories, setCollapsedDirectories] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   useEffect(() => {
     if (!workspaceRoot) {
@@ -86,10 +209,32 @@ export function FileTreePane({
     return () => abortController.abort();
   }, [filter, workspaceRoot]);
 
+  useEffect(() => {
+    setCollapsedDirectories(new Set());
+  }, [workspaceRoot]);
+
   const visibleFiles = useMemo(
     () => items.filter((item) => item.kind === "file").length,
     [items],
   );
+  const treeNodes = useMemo(() => buildTree(items), [items]);
+  const isFiltering = filter.trim().length > 0;
+  const visibleRows = useMemo(
+    () => flattenVisibleTree(treeNodes, collapsedDirectories, isFiltering),
+    [collapsedDirectories, isFiltering, treeNodes],
+  );
+
+  function toggleDirectory(path: string) {
+    setCollapsedDirectories((current) => {
+      const next = new Set(current);
+      if (next.has(path)) {
+        next.delete(path);
+      } else {
+        next.add(path);
+      }
+      return next;
+    });
+  }
 
   return (
     <aside className="pane file-tree-pane" aria-label="ファイルツリー">
@@ -124,23 +269,39 @@ export function FileTreePane({
       {workspaceRoot && !isLoading && !errorMessage && visibleFiles === 0 ? (
         <p className="pane-empty">表示できるファイルがありません。</p>
       ) : null}
-      <ul className="file-list" aria-label="ファイルツリー">
-        {items.map((item) => (
-          <li key={item.path}>
-            {item.kind === "file" ? (
+      <ul className="file-list" role="tree" aria-label="ファイルツリー">
+        {visibleRows.map(({ node, depth }) => {
+          const isDirectory = node.kind === "directory";
+          const isExpanded =
+            isDirectory && (isFiltering || !collapsedDirectories.has(node.path));
+
+          return (
+            <li key={node.path} role="presentation">
               <button
                 type="button"
-                className="file-tree-item"
-                aria-current={selectedPath === item.path ? "true" : undefined}
-                onClick={() => onFileSelected(item.path)}
+                className={
+                  isDirectory
+                    ? "file-tree-row file-tree-directory"
+                    : "file-tree-row file-tree-item"
+                }
+                role="treeitem"
+                aria-current={selectedPath === node.path ? "true" : undefined}
+                aria-expanded={isDirectory ? isExpanded : undefined}
+                aria-level={depth + 1}
+                style={{ paddingInlineStart: `${10 + depth * 18}px` }}
+                onClick={() => {
+                  if (isDirectory) {
+                    toggleDirectory(node.path);
+                    return;
+                  }
+                  onFileSelected(node.path);
+                }}
               >
-                {item.path}
+                {node.name}
               </button>
-            ) : (
-              <span className="file-tree-directory">{item.path}</span>
-            )}
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     </aside>
   );

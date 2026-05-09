@@ -57,6 +57,29 @@ describe("file tree API", () => {
     }
   });
 
+  it("keeps ancestor directories when filtering nested files", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-tree-"));
+    mkdirSync(path.join(root, "src/features"), { recursive: true });
+    writeFileSync(path.join(root, "README.md"), "hello");
+    writeFileSync(path.join(root, "src/features/App.tsx"), "app");
+    writeFileSync(path.join(root, "src/features/Other.tsx"), "other");
+
+    try {
+      const response = await createFileTreeApiHandler()(makeRequest(root, "App"));
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.items).toEqual([
+        { kind: "directory", path: "src" },
+        { kind: "directory", path: "src/features" },
+        { kind: "file", path: "src/features/App.tsx" },
+      ]);
+      expect(body.truncated).toBe(false);
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
   it("skips symlinked entries", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-tree-"));
     const outsideFile = path.join(tmpdir(), "simple-ai-agent-tree-outside.txt");

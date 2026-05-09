@@ -187,13 +187,12 @@ textarea {
 
 .file-list {
   display: grid;
-  gap: 8px;
+  gap: 3px;
   margin: 16px 0 0;
   padding: 0;
   list-style: none;
 }
 
-.file-list li,
 .assistant-message,
 .user-message,
 .system-message,
@@ -229,28 +228,49 @@ textarea {
   padding: 0;
 }
 
-.file-tree-item {
+.file-tree-row {
   width: 100%;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: #25313b;
   cursor: default;
-  padding: 10px;
+  min-height: 34px;
+  padding: 7px 10px;
   text-align: left;
 }
 
-.file-tree-item[aria-current="true"] {
+.file-tree-row:hover {
+  background: #eef2f5;
+}
+
+.file-tree-row[aria-current="true"] {
   background: #dff3ef;
   color: #123f3a;
   font-weight: 700;
 }
 
 .file-tree-directory {
-  display: block;
-  color: #66717d;
+  background: #f2f6f8;
+  color: #42505c;
   font-weight: 700;
-  padding: 10px;
+}
+
+.file-tree-directory::before {
+  content: "▾";
+  display: inline-block;
+  width: 1rem;
+  color: #66717d;
+}
+
+.file-tree-directory[aria-expanded="false"]::before {
+  content: "▸";
+}
+
+.file-tree-item::before {
+  content: "";
+  display: inline-block;
+  width: 1rem;
 }
 
 .pane-empty,
