@@ -1,4 +1,5 @@
 import react from "@vitejs/plugin-react";
+import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 import { createAgentChatApiHandler } from "./src/features/ai-chat/agentChatApi";
 import { createConversationApiHandler } from "./src/features/ai-chat/conversationApi";
@@ -6,14 +7,6 @@ import { createFileContentApiHandler } from "./src/features/editor/fileContentAp
 import { createFileTreeApiHandler } from "./src/features/file-tree/fileTreeApi";
 import { createWorkspaceApiHandler } from "./src/features/workspace/workspaceApi";
 import { createNativeMacOSDirectoryPicker } from "./src/features/workspace/workspacePicker";
-
-const workspaceApiHandler = createWorkspaceApiHandler(
-  createNativeMacOSDirectoryPicker(),
-);
-const fileTreeApiHandler = createFileTreeApiHandler();
-const fileContentApiHandler = createFileContentApiHandler();
-const conversationApiHandler = createConversationApiHandler();
-const agentChatApiHandler = createAgentChatApiHandler();
 
 async function writeResponse(
   serverResponse: import("node:http").ServerResponse,
@@ -26,93 +19,105 @@ async function writeResponse(
   serverResponse.end(Buffer.from(await response.arrayBuffer()));
 }
 
-export default defineConfig({
-  plugins: [
-    react(),
-    {
-      name: "workspace-api",
-      configureServer(server) {
-        server.middlewares.use(
-          "/api/workspace/select",
-          async (request, response) => {
+export default defineConfig(({ mode }) => {
+  Object.assign(process.env, loadEnv(mode, process.cwd(), ""));
+
+  const workspaceApiHandler = createWorkspaceApiHandler(
+    createNativeMacOSDirectoryPicker(),
+  );
+  const fileTreeApiHandler = createFileTreeApiHandler();
+  const fileContentApiHandler = createFileContentApiHandler();
+  const conversationApiHandler = createConversationApiHandler();
+  const agentChatApiHandler = createAgentChatApiHandler();
+
+  return {
+    plugins: [
+      react(),
+      {
+        name: "workspace-api",
+        configureServer(server) {
+          server.middlewares.use(
+            "/api/workspace/select",
+            async (request, response) => {
+              const apiRequest = new Request(
+                "http://localhost/api/workspace/select",
+                {
+                  method: request.method,
+                },
+              );
+              const apiResponse = await workspaceApiHandler(apiRequest);
+              await writeResponse(response, apiResponse);
+            },
+          );
+          server.middlewares.use("/api/files/tree", async (request, response) => {
             const apiRequest = new Request(
-              "http://localhost/api/workspace/select",
+              `http://localhost/api/files/tree${request.url ?? ""}`,
               {
                 method: request.method,
               },
             );
-            const apiResponse = await workspaceApiHandler(apiRequest);
+            const apiResponse = await fileTreeApiHandler(apiRequest);
             await writeResponse(response, apiResponse);
-          },
-        );
-        server.middlewares.use("/api/files/tree", async (request, response) => {
-          const apiRequest = new Request(
-            `http://localhost/api/files/tree${request.url ?? ""}`,
-            {
-              method: request.method,
-            },
-          );
-          const apiResponse = await fileTreeApiHandler(apiRequest);
-          await writeResponse(response, apiResponse);
-        });
-        server.middlewares.use("/api/files/content", async (request, response) => {
-          const chunks: Buffer[] = [];
-          for await (const chunk of request) {
-            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-          }
+          });
+          server.middlewares.use("/api/files/content", async (request, response) => {
+            const chunks: Buffer[] = [];
+            for await (const chunk of request) {
+              chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+            }
 
-          const apiRequest = new Request(
-            `http://localhost/api/files/content${request.url ?? ""}`,
-            {
-              body: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
-              headers: request.headers as HeadersInit,
-              method: request.method,
-            },
-          );
-          const apiResponse = await fileContentApiHandler(apiRequest);
-          await writeResponse(response, apiResponse);
-        });
-        server.middlewares.use("/api/conversations", async (request, response) => {
-          const chunks: Buffer[] = [];
-          for await (const chunk of request) {
-            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-          }
+            const apiRequest = new Request(
+              `http://localhost/api/files/content${request.url ?? ""}`,
+              {
+                body: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
+                headers: request.headers as HeadersInit,
+                method: request.method,
+              },
+            );
+            const apiResponse = await fileContentApiHandler(apiRequest);
+            await writeResponse(response, apiResponse);
+          });
+          server.middlewares.use("/api/conversations", async (request, response) => {
+            const chunks: Buffer[] = [];
+            for await (const chunk of request) {
+              chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+            }
 
-          const apiRequest = new Request(
-            `http://localhost/api/conversations${request.url ?? ""}`,
-            {
-              body: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
-              headers: request.headers as HeadersInit,
-              method: request.method,
-            },
-          );
-          const apiResponse = await conversationApiHandler(apiRequest);
-          await writeResponse(response, apiResponse);
-        });
-        server.middlewares.use("/api/chat/messages", async (request, response) => {
-          const chunks: Buffer[] = [];
-          for await (const chunk of request) {
-            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-          }
+            const apiRequest = new Request(
+              `http://localhost/api/conversations${request.url ?? ""}`,
+              {
+                body: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
+                headers: request.headers as HeadersInit,
+                method: request.method,
+              },
+            );
+            const apiResponse = await conversationApiHandler(apiRequest);
+            await writeResponse(response, apiResponse);
+          });
+          server.middlewares.use("/api/chat/messages", async (request, response) => {
+            const chunks: Buffer[] = [];
+            for await (const chunk of request) {
+              chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+            }
 
-          const apiRequest = new Request(
-            "http://localhost/api/chat/messages",
-            {
-              body: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
-              headers: request.headers as HeadersInit,
-              method: request.method,
-            },
-          );
-          const apiResponse = await agentChatApiHandler(apiRequest);
-          await writeResponse(response, apiResponse);
-        });
+            const apiRequest = new Request(
+              "http://localhost/api/chat/messages",
+              {
+                body: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
+                headers: request.headers as HeadersInit,
+                method: request.method,
+              },
+            );
+            const apiResponse = await agentChatApiHandler(apiRequest);
+            await writeResponse(response, apiResponse);
+          });
+        },
       },
+    ],
+    test: {
+      environment: "jsdom",
+      exclude: ["e2e/**", "node_modules/**", "dist/**"],
+      globals: true,
+      setupFiles: "./src/test/setup.ts",
     },
-  ],
-  test: {
-    environment: "jsdom",
-    exclude: ["e2e/**", "node_modules/**", "dist/**"],
-    globals: true,
-    setupFiles: "./src/test/setup.ts",
-  },
+  };
 });
