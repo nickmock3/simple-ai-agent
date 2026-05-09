@@ -1,5 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { createAgentChatApiHandler } from "./src/features/ai-chat/agentChatApi";
 import { createConversationApiHandler } from "./src/features/ai-chat/conversationApi";
 import { createFileContentApiHandler } from "./src/features/editor/fileContentApi";
 import { createFileTreeApiHandler } from "./src/features/file-tree/fileTreeApi";
@@ -12,6 +13,7 @@ const workspaceApiHandler = createWorkspaceApiHandler(
 const fileTreeApiHandler = createFileTreeApiHandler();
 const fileContentApiHandler = createFileContentApiHandler();
 const conversationApiHandler = createConversationApiHandler();
+const agentChatApiHandler = createAgentChatApiHandler();
 
 async function writeResponse(
   serverResponse: import("node:http").ServerResponse,
@@ -85,6 +87,23 @@ export default defineConfig({
             },
           );
           const apiResponse = await conversationApiHandler(apiRequest);
+          await writeResponse(response, apiResponse);
+        });
+        server.middlewares.use("/api/chat/messages", async (request, response) => {
+          const chunks: Buffer[] = [];
+          for await (const chunk of request) {
+            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          }
+
+          const apiRequest = new Request(
+            "http://localhost/api/chat/messages",
+            {
+              body: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
+              headers: request.headers as HeadersInit,
+              method: request.method,
+            },
+          );
+          const apiResponse = await agentChatApiHandler(apiRequest);
           await writeResponse(response, apiResponse);
         });
       },

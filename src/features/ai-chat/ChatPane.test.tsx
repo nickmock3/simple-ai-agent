@@ -83,6 +83,65 @@ describe("ChatPane", () => {
     });
   });
 
+  it("sends chat messages to the agent endpoint and renders the assistant reply", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ activeConversation: null, conversations: [], errors: [] }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            conversation: {
+              createdAt: "2026-05-09T00:00:00.000Z",
+              editProposals: [],
+              id: "conv-3",
+              lastOpenedAt: "2026-05-09T00:00:00.000Z",
+              messages: [
+                {
+                  content: "質問です",
+                  createdAt: "2026-05-09T00:01:00.000Z",
+                  id: "msg-1",
+                  role: "user",
+                },
+                {
+                  content: "回答です",
+                  createdAt: "2026-05-09T00:01:01.000Z",
+                  id: "msg-2",
+                  role: "assistant",
+                },
+              ],
+              title: "質問です",
+              updatedAt: "2026-05-09T00:01:01.000Z",
+              workspaceId: "workspace",
+            },
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      );
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    fireEvent.change(await screen.findByPlaceholderText("ワークスペースについて質問"), {
+      target: { value: "質問です" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+
+    expect(await screen.findByText("回答です")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/chat/messages", {
+      body: JSON.stringify({
+        content: "質問です",
+        conversationId: undefined,
+        workspaceRoot: "/tmp/workspace",
+      }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+  });
+
   it("shows pending edit proposal diffs and sends apply requests one proposal at a time", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")

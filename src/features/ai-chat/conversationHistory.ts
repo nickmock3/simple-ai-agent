@@ -139,6 +139,14 @@ export async function appendConversationMessage(
   return writeConversationFile(options.dataRoot, updated);
 }
 
+export async function getConversation(
+  options: ConversationHistoryOptions & { conversationId: string },
+): Promise<Conversation> {
+  const { workspaceId } = await conversationDirectory(options);
+  const filePath = conversationFilePath(options.dataRoot, workspaceId, options.conversationId);
+  return readConversationFile(filePath);
+}
+
 export async function appendConversationEditProposal(
   options: AppendEditProposalOptions,
 ): Promise<Conversation> {

@@ -32,24 +32,23 @@ async function createNewConversation(workspaceRoot: string): Promise<Conversatio
   return (await response.json()).conversation;
 }
 
-async function appendUserMessage(
+async function sendChatMessage(
   workspaceRoot: string,
-  conversationId: string,
+  conversationId: string | undefined,
   content: string,
 ): Promise<Conversation> {
-  const response = await fetch("/api/conversations", {
+  const response = await fetch("/api/chat/messages", {
     body: JSON.stringify({
-      action: "appendMessage",
       content,
       conversationId,
-      role: "user",
       workspaceRoot,
     }),
     headers: { "content-type": "application/json" },
-    method: "PATCH",
+    method: "POST",
   });
   if (!response.ok) {
-    throw new Error("メッセージの保存に失敗しました。");
+    const body = await response.json().catch(() => null);
+    throw new Error(typeof body?.message === "string" ? body.message : "AI応答の生成に失敗しました。");
   }
   return (await response.json()).conversation;
 }
@@ -143,15 +142,23 @@ export function ChatPane({
       return;
     }
 
-    const conversation =
-      activeConversation ?? (await createNewConversation(workspaceRoot));
-    const updated = await appendUserMessage(workspaceRoot, conversation.id, draft.trim());
-    setActiveConversation(updated);
-    setConversations((current) => [
-      updated,
-      ...current.filter((item) => item.id !== updated.id),
-    ]);
+    setError(null);
+    setIsLoading(true);
+    const content = draft.trim();
     setDraft("");
+    try {
+      const updated = await sendChatMessage(workspaceRoot, activeConversation?.id, content);
+      setActiveConversation(updated);
+      setConversations((current) => [
+        updated,
+        ...current.filter((item) => item.id !== updated.id),
+      ]);
+    } catch (nextError) {
+      setDraft(content);
+      setError(nextError instanceof Error ? nextError.message : "AI応答の生成に失敗しました。");
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   async function updateEditProposal(action: "applyEditProposal" | "rejectEditProposal", proposalId: string) {
@@ -232,7 +239,7 @@ export function ChatPane({
         </select>
         <button
           className="secondary-action"
-          disabled={!workspaceRoot}
+          disabled={!workspaceRoot || isLoading}
           onClick={handleCreateConversation}
           type="button"
         >
@@ -304,7 +311,7 @@ export function ChatPane({
           placeholder="ワークスペースについて質問"
           value={draft}
         />
-        <button disabled={!workspaceRoot || draft.trim() === ""} type="submit">
+        <button disabled={!workspaceRoot || isLoading || draft.trim() === ""} type="submit">
           送信
         </button>
       </form>

@@ -1,0 +1,158 @@
+import type { ModelMessage } from "ai";
+import { z } from "zod";
+import { mainAgentProfile } from "../ai-agent/agentProfiles";
+import {
+  type AgentLoopEvent,
+  runAgentLoop as defaultRunAgentLoop,
+  type RunAgentLoopOptions,
+} from "../ai-agent/runAgentLoop";
+import {
+  appendConversationEditProposal,
+  appendConversationMessage,
+  createConversation,
+  defaultConversationDataRoot,
+  getConversation,
+} from "./conversationHistory";
+import { conversationSchema, editProposalSchema, type Conversation } from "./conversationSchemas";
+import { createDeepSeekModelProvider, type ModelProvider } from "../ai-agent/modelProvider";
+
+const agentChatBodySchema = z.object({
+  content: z.string().min(1),
+  conversationId: z.string().min(1).optional(),
+  workspaceRoot: z.string().min(1),
+});
+
+type RunAgentLoopFunction = (
+  options: RunAgentLoopOptions,
+) => AsyncGenerator<AgentLoopEvent> | AsyncIterable<AgentLoopEvent>;
+
+export type AgentChatApiOptions = {
+  dataRoot?: string;
+  modelProvider?: ModelProvider;
+  runAgentLoop?: RunAgentLoopFunction;
+};
+
+function jsonResponse<TBody>(body: TBody, status: number): Response {
+  return Response.json(body, { status });
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
+function toModelMessages(conversation: Conversation): ModelMessage[] {
+  return conversation.messages.flatMap((message): ModelMessage[] => {
+    if (message.role === "user") {
+      return [{ content: message.content, role: "user" }];
+    }
+    if (message.role === "assistant") {
+      return [{ content: message.content, role: "assistant" }];
+    }
+    if (message.role === "system") {
+      return [{ content: message.content, role: "system" }];
+    }
+    return [];
+  });
+}
+
+function isEditProposalLike(value: unknown) {
+  return editProposalSchema
+    .pick({
+      diff: true,
+      newText: true,
+      oldText: true,
+      path: true,
+      title: true,
+    })
+    .safeParse(value);
+}
+
+export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
+  const dataRoot = options.dataRoot ?? defaultConversationDataRoot();
+  const modelProvider = options.modelProvider ?? createDeepSeekModelProvider();
+  const runAgentLoop = options.runAgentLoop ?? defaultRunAgentLoop;
+
+  return async function agentChatApiHandler(request: Request): Promise<Response> {
+    if (request.method !== "POST") {
+      return jsonResponse({ message: "Method not allowed" }, 405);
+    }
+
+    try {
+      const parsedBody = agentChatBodySchema.safeParse(await request.json());
+      if (!parsedBody.success) {
+        return jsonResponse({ message: "Invalid chat message request" }, 400);
+      }
+
+      const baseConversation = parsedBody.data.conversationId
+        ? await getConversation({
+            conversationId: parsedBody.data.conversationId,
+            dataRoot,
+            workspaceRoot: parsedBody.data.workspaceRoot,
+          })
+        : await createConversation({
+            dataRoot,
+            workspaceRoot: parsedBody.data.workspaceRoot,
+          });
+      const withUserMessage = await appendConversationMessage({
+        content: parsedBody.data.content,
+        conversationId: baseConversation.id,
+        dataRoot,
+        role: "user",
+        workspaceRoot: parsedBody.data.workspaceRoot,
+      });
+
+      let assistantContent = "";
+      const editProposals: Array<z.infer<typeof editProposalSchema>> = [];
+      for await (const event of runAgentLoop({
+        messages: toModelMessages(withUserMessage),
+        modelProvider,
+        profile: mainAgentProfile,
+        workspaceRoot: parsedBody.data.workspaceRoot,
+      })) {
+        if (event.type === "text-delta") {
+          assistantContent += event.text;
+        }
+        if (event.type === "tool-result" && event.toolName === "Edit") {
+          const parsedProposal = isEditProposalLike(event.output);
+          if (parsedProposal.success) {
+            editProposals.push(editProposalSchema.parse({
+              ...parsedProposal.data,
+              createdAt: new Date().toISOString(),
+              id: crypto.randomUUID(),
+              status: "pending",
+              updatedAt: new Date().toISOString(),
+            }));
+          }
+        }
+      }
+
+      let updatedConversation = withUserMessage;
+      for (const proposal of editProposals) {
+        updatedConversation = await appendConversationEditProposal({
+          conversationId: updatedConversation.id,
+          dataRoot,
+          diff: proposal.diff,
+          newText: proposal.newText,
+          oldText: proposal.oldText,
+          path: proposal.path,
+          title: proposal.title,
+          workspaceRoot: parsedBody.data.workspaceRoot,
+        });
+      }
+
+      if (assistantContent.trim()) {
+        updatedConversation = await appendConversationMessage({
+          content: assistantContent,
+          conversationId: updatedConversation.id,
+          dataRoot,
+          role: "assistant",
+          workspaceRoot: parsedBody.data.workspaceRoot,
+        });
+      }
+
+      return jsonResponse({ conversation: conversationSchema.parse(updatedConversation) }, 200);
+    } catch (error) {
+      return jsonResponse({ message: errorMessage(error, "Chat message failed") }, 400);
+    }
+  };
+}
