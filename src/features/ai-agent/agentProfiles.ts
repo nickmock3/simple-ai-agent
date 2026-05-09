@@ -17,7 +17,7 @@ export const mainAgentProfile: AgentProfile = {
   activeTools: ["Read", "Glob", "Grep", "Search", "Edit"],
   id: "main-agent",
   maxOutputTokens: 4096,
-  model: "gpt-5.4-mini",
+  model: "deepseek-v4-pro",
   name: "Main Agent",
   systemPrompt: [
     "You are an AI assistant for a local workspace text editor.",

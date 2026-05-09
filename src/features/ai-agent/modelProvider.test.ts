@@ -1,32 +1,56 @@
 import { describe, expect, it } from "vitest";
-import { createOpenAIModelProvider } from "./modelProvider";
+import { createDeepSeekModelProvider } from "./modelProvider";
 
-describe("OpenAI model provider", () => {
-  it("reads OPENAI_API_KEY and keeps OpenAI construction behind the provider boundary", () => {
-    const calls: Array<{ apiKey: string }> = [];
-    const provider = createOpenAIModelProvider({
+describe("DeepSeek model provider", () => {
+  it("reads DEEPSEEK_API_KEY and configures the OpenAI-compatible DeepSeek endpoint", () => {
+    const calls: Array<{ apiKey: string; baseURL?: string; name?: string }> = [];
+    const provider = createDeepSeekModelProvider({
       createOpenAIProvider: (settings) => {
-        calls.push({ apiKey: settings.apiKey ?? "" });
-        return ((modelId: string) => ({ modelId, provider: "test-openai" })) as never;
+        calls.push({
+          apiKey: settings.apiKey ?? "",
+          baseURL: settings.baseURL,
+          name: settings.name,
+        });
+        return ((modelId: string) => ({ modelId, provider: "test-deepseek" })) as never;
       },
-      env: { OPENAI_API_KEY: "test-key" },
+      env: { DEEPSEEK_API_KEY: "test-key" },
     });
 
-    expect(provider.getLanguageModel("gpt-5.4-mini")).toMatchObject({
-      modelId: "gpt-5.4-mini",
-      provider: "test-openai",
+    expect(provider.getLanguageModel("deepseek-v4-pro")).toMatchObject({
+      modelId: "deepseek-v4-pro",
+      provider: "test-deepseek",
     });
-    expect(calls).toEqual([{ apiKey: "test-key" }]);
+    expect(calls).toEqual([
+      { apiKey: "test-key", baseURL: "https://api.deepseek.com", name: "deepseek" },
+    ]);
   });
 
-  it("fails clearly when OPENAI_API_KEY is missing", () => {
-    const provider = createOpenAIModelProvider({
+  it("allows the DeepSeek base URL to be overridden", () => {
+    const calls: Array<{ baseURL?: string }> = [];
+    const provider = createDeepSeekModelProvider({
+      createOpenAIProvider: (settings) => {
+        calls.push({ baseURL: settings.baseURL });
+        return ((modelId: string) => ({ modelId })) as never;
+      },
+      env: {
+        DEEPSEEK_API_KEY: "test-key",
+        SIMPLE_AI_AGENT_DEEPSEEK_BASE_URL: "https://example.test/deepseek",
+      },
+    });
+
+    provider.getLanguageModel("deepseek-v4-pro");
+
+    expect(calls).toEqual([{ baseURL: "https://example.test/deepseek" }]);
+  });
+
+  it("fails clearly when DEEPSEEK_API_KEY is missing", () => {
+    const provider = createDeepSeekModelProvider({
       createOpenAIProvider: () => {
         throw new Error("should not create provider");
       },
       env: {},
     });
 
-    expect(() => provider.getLanguageModel("gpt-5.4-mini")).toThrow(/OPENAI_API_KEY/);
+    expect(() => provider.getLanguageModel("deepseek-v4-pro")).toThrow(/DEEPSEEK_API_KEY/);
   });
 });

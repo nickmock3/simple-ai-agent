@@ -45,7 +45,7 @@
 - ブラウザ/e2eテスト: Playwright
 - 検索バックエンド: ローカル`ripgrep`
 - AI SDK: Vercel AI SDK
-- AIプロバイダー: Vercel AI SDKのプロバイダー抽象越しのOpenAI
+- AIプロバイダー: Vercel AI SDKのプロバイダー抽象越しのDeepSeek OpenAI互換API
 
 ## ワークスペース選択
 
@@ -108,7 +108,7 @@ AIエージェントはサーバー上で実行する。クライアントへAPI
 
 AI呼び出し、ストリーミング、ツール呼び出しはVercel AI SDKを使って実装する。
 
-最初の実装では`@ai-sdk/openai`を使う。ただしアプリケーションコードはOpenAI固有の型や初期化処理へ直接依存しすぎないよう、モデル生成を小さなプロバイダー境界に閉じ込める。
+最初の実装では`@ai-sdk/openai`をOpenAI互換クライアントとして使い、DeepSeek APIを呼び出す。ただしアプリケーションコードは特定プロバイダー固有の型や初期化処理へ直接依存しすぎないよう、モデル生成を小さなプロバイダー境界に閉じ込める。
 
 プロバイダー境界の例:
 
@@ -127,7 +127,7 @@ export type ModelProvider = {
 - ツール定義は`tool({ description, inputSchema, execute })`形式にする。
 - 複数ステップのツール実行が必要な場合は、AI SDKの`stopWhen`やステップ制御を使う。
 - UIに送るイベントは`streamText`の`fullStream`から、テキスト差分、ツール呼び出し、ツール結果、完了情報をアプリ用イベントへ変換する。
-- OpenAI固有の設定は`@ai-sdk/openai`初期化とモデル設定に閉じ込める。
+- DeepSeek/OpenAI互換API固有の設定は`@ai-sdk/openai`初期化とモデル設定に閉じ込める。
 
 ### エージェントループ設計
 
@@ -371,7 +371,7 @@ Playwrightで以下をテストする。
 
 - Bun
 - `PATH`上で利用できる`rg`
-- AIチャット用の`OPENAI_API_KEY`
+- AIチャット用の`DEEPSEEK_API_KEY`
 - `ai`
 - `@ai-sdk/openai`
 
@@ -380,7 +380,7 @@ Playwrightで以下をテストする。
 ```text
 SIMPLE_AI_AGENT_DATA_DIR=.data
 SIMPLE_AI_AGENT_MAX_FILE_BYTES=1048576
-SIMPLE_AI_AGENT_OPENAI_MODEL=gpt-4.1-mini
+SIMPLE_AI_AGENT_DEEPSEEK_BASE_URL=https://api.deepseek.com
 ```
 
-使用するOpenAIモデルはプロバイダー設定で変更できる。
+使用するモデルはプロファイル設定で変更できる。既定のメインエージェントモデルは`deepseek-v4-pro`。

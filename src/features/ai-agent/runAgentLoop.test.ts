@@ -22,7 +22,7 @@ describe("runAgentLoop", () => {
         yield { finishReason: "stop", totalUsage: { totalTokens: 4 }, type: "finish" };
       })(),
     });
-    const getLanguageModel = vi.fn().mockReturnValue({ modelId: "gpt-5.4-mini" });
+    const getLanguageModel = vi.fn().mockReturnValue({ modelId: "deepseek-v4-pro" });
 
     const events = [];
     for await (const event of runAgentLoop({
@@ -35,12 +35,12 @@ describe("runAgentLoop", () => {
       events.push(event);
     }
 
-    expect(getLanguageModel).toHaveBeenCalledWith("gpt-5.4-mini");
+    expect(getLanguageModel).toHaveBeenCalledWith("deepseek-v4-pro");
     expect(streamText).toHaveBeenCalledWith(
       expect.objectContaining({
         activeTools: ["Read", "Glob", "Grep", "Search", "Edit"],
         messages: [{ content: "Read README", role: "user" }],
-        model: { modelId: "gpt-5.4-mini" },
+        model: { modelId: "deepseek-v4-pro" },
         system: mainAgentProfile.systemPrompt,
         tools: expect.objectContaining({
           Edit: expect.any(Object),
