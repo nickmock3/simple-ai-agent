@@ -32,7 +32,7 @@ type AppendEditProposalOptions = ConversationHistoryOptions & {
   diff?: string;
   newText: string;
   oldText: string;
-  operation?: "edit" | "create";
+  operation?: EditProposal["operation"];
   path: string;
   title?: string;
 };

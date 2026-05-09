@@ -18,6 +18,11 @@ export type CreateFileProposalInput = {
   workspaceRoot: string;
 };
 
+export type CreateDirectoryProposalInput = {
+  path: string;
+  workspaceRoot: string;
+};
+
 export type ApplyEditProposalInput = {
   dirtyPaths: string[];
   proposal: EditProposal;
@@ -41,6 +46,11 @@ function createDiff(path: string, oldText: string, newText: string): string {
 
 function createNewFileDiff(path: string, content: string): string {
   return [`--- /dev/null`, `+++ ${path}`, "@@", ...content.split("\n").map((line) => `+${line}`)].join("\n");
+}
+
+function createNewDirectoryDiff(path: string): string {
+  const displayPath = path.endsWith("/") ? path : `${path}/`;
+  return [`--- /dev/null`, `+++ ${displayPath}`, "@@", `+directory: ${path}`].join("\n");
 }
 
 function countExactOccurrences(text: string, needle: string): number {
@@ -137,6 +147,28 @@ async function fileExists(absolutePath: string): Promise<boolean> {
     });
 }
 
+async function pathExists(absolutePath: string): Promise<boolean> {
+  return stat(absolutePath)
+    .then(() => true)
+    .catch((error: unknown) => {
+      if (error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT") {
+        return false;
+      }
+      throw error;
+    });
+}
+
+async function directoryExists(absolutePath: string): Promise<boolean> {
+  return stat(absolutePath)
+    .then((stats) => stats.isDirectory())
+    .catch((error: unknown) => {
+      if (error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT") {
+        return false;
+      }
+      throw error;
+    });
+}
+
 export async function createEditProposalForWorkspace(
   input: CreateEditProposalInput,
 ): Promise<EditProposal> {
@@ -194,11 +226,42 @@ export async function createFileProposalForWorkspace(
   };
 }
 
+export async function createDirectoryProposalForWorkspace(
+  input: CreateDirectoryProposalInput,
+): Promise<EditProposal> {
+  const resolvedInput = await resolveNewProposalPath(input.workspaceRoot, input.path);
+  if (await pathExists(resolvedInput.absolutePath)) {
+    throw new Error("Create directory proposal target path already exists");
+  }
+  if (!(await directoryExists(path.dirname(resolvedInput.absolutePath)))) {
+    throw new Error("Parent directory does not exist");
+  }
+
+  const createdAt = nowIso();
+  return {
+    createdAt,
+    diff: createNewDirectoryDiff(resolvedInput.workspaceRelativePath),
+    id: createProposalId({
+      newText: "",
+      oldText: "",
+      path: resolvedInput.workspaceRelativePath,
+      workspaceRoot: resolvedInput.workspaceRoot,
+    }),
+    newText: "",
+    oldText: "",
+    operation: "createDirectory",
+    path: resolvedInput.workspaceRelativePath,
+    status: "pending",
+    title: `Create directory ${resolvedInput.workspaceRelativePath}`,
+    updatedAt: createdAt,
+  };
+}
+
 export async function applyEditProposal(
   input: ApplyEditProposalInput,
 ): Promise<EditProposal> {
   const resolvedInput =
-    input.proposal.operation === "create"
+    input.proposal.operation === "create" || input.proposal.operation === "createDirectory"
       ? await resolveNewProposalPath(input.workspaceRoot, input.proposal.path)
       : await resolveProposalPath(input.workspaceRoot, input.proposal.path);
 
@@ -218,6 +281,31 @@ export async function applyEditProposal(
 
     await mkdir(path.dirname(resolvedInput.absolutePath), { recursive: true });
     await writeFile(resolvedInput.absolutePath, input.proposal.newText, "utf8");
+    return {
+      ...input.proposal,
+      status: "applied",
+      updatedAt,
+    };
+  }
+
+  if (input.proposal.operation === "createDirectory") {
+    const updatedAt = nowIso();
+    if (await pathExists(resolvedInput.absolutePath)) {
+      return {
+        ...input.proposal,
+        status: "conflict",
+        updatedAt,
+      };
+    }
+    if (!(await directoryExists(path.dirname(resolvedInput.absolutePath)))) {
+      return {
+        ...input.proposal,
+        status: "conflict",
+        updatedAt,
+      };
+    }
+
+    await mkdir(resolvedInput.absolutePath);
     return {
       ...input.proposal,
       status: "applied",

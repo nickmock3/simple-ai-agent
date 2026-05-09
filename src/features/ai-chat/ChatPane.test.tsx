@@ -403,6 +403,101 @@ describe("ChatPane", () => {
     });
   });
 
+  it("shows pending directory create proposals and sends apply requests", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            activeConversation: {
+              createdAt: "2026-05-09T00:00:00.000Z",
+              editProposals: [
+                {
+                  createdAt: "2026-05-09T00:00:00.000Z",
+                  diff: "--- /dev/null\n+++ docs/\n@@\n+directory: docs",
+                  id: "proposal-1",
+                  newText: "",
+                  oldText: "",
+                  operation: "createDirectory",
+                  path: "docs",
+                  status: "pending",
+                  title: "Create directory docs",
+                  updatedAt: "2026-05-09T00:00:00.000Z",
+                },
+              ],
+              id: "conv-1",
+              lastOpenedAt: "2026-05-09T00:00:00.000Z",
+              messages: [],
+              title: "会話 1",
+              updatedAt: "2026-05-09T00:00:00.000Z",
+              workspaceId: "workspace",
+            },
+            conversations: [],
+            errors: [],
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            conversation: {
+              createdAt: "2026-05-09T00:00:00.000Z",
+              editProposals: [
+                {
+                  createdAt: "2026-05-09T00:00:00.000Z",
+                  diff: "--- /dev/null\n+++ docs/\n@@\n+directory: docs",
+                  id: "proposal-1",
+                  newText: "",
+                  oldText: "",
+                  operation: "createDirectory",
+                  path: "docs",
+                  status: "applied",
+                  title: "Create directory docs",
+                  updatedAt: "2026-05-09T00:00:01.000Z",
+                },
+              ],
+              id: "conv-1",
+              lastOpenedAt: "2026-05-09T00:00:00.000Z",
+              messages: [],
+              title: "会話 1",
+              updatedAt: "2026-05-09T00:00:01.000Z",
+              workspaceId: "workspace",
+            },
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      );
+    const onAppliedEdit = vi.fn();
+
+    render(
+      <ChatPane
+        dirtyPaths={[]}
+        onAppliedEdit={onAppliedEdit}
+        workspaceRoot="/tmp/workspace"
+      />,
+    );
+
+    expect(await screen.findByText("Create directory docs")).toBeInTheDocument();
+    expect(screen.getByText((text) => text.includes("+++ docs/"))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenLastCalledWith("/api/conversations", {
+        body: JSON.stringify({
+          action: "applyEditProposal",
+          conversationId: "conv-1",
+          dirtyPaths: [],
+          proposalId: "proposal-1",
+          workspaceRoot: "/tmp/workspace",
+        }),
+        headers: { "content-type": "application/json" },
+        method: "PATCH",
+      });
+      expect(onAppliedEdit).toHaveBeenCalledWith("docs");
+    });
+  });
+
   it("blocks apply for dirty editor files and prompts the user to save or discard", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(

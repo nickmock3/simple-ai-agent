@@ -1,8 +1,10 @@
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 import {
+  createDirectoryProposalForWorkspace,
   createFileProposalForWorkspace,
   createEditProposalForWorkspace,
+  type CreateDirectoryProposalInput,
   type CreateFileProposalInput,
   type CreateEditProposalInput,
 } from "../ai-chat/editProposalService";
@@ -37,10 +39,16 @@ export const createToolInputSchema = z.object({
   content: z.string(),
 });
 
+export const createDirectoryToolInputSchema = z.object({
+  path: z.string().min(1),
+});
+
 export type EditToolInput = z.infer<typeof editToolInputSchema>;
 export type CreateToolInput = z.infer<typeof createToolInputSchema>;
+export type CreateDirectoryToolInput = z.infer<typeof createDirectoryToolInputSchema>;
 
 type AgentToolServices = {
+  createDirectoryProposal?: (input: CreateDirectoryProposalInput) => Promise<EditProposal> | EditProposal;
   createEditProposal?: (input: CreateEditProposalInput) => Promise<EditProposal> | EditProposal;
   createFileProposal?: (input: CreateFileProposalInput) => Promise<EditProposal> | EditProposal;
   globWorkspace?: (input: GlobToolInput) => Promise<GlobToolOutput>;
@@ -81,6 +89,7 @@ export function createInMemoryEditProposal(input: CreateEditProposalInput): Edit
 
 export function createAgentTools(options: CreateAgentToolsOptions): ToolSet {
   const services = {
+    createDirectoryProposal: options.createDirectoryProposal ?? createDirectoryProposalForWorkspace,
     createEditProposal: options.createEditProposal ?? createEditProposalForWorkspace,
     createFileProposal: options.createFileProposal ?? createFileProposalForWorkspace,
     globWorkspace: options.globWorkspace ?? globWorkspace,
@@ -121,6 +130,13 @@ export function createAgentTools(options: CreateAgentToolsOptions): ToolSet {
         "Create a pending proposal for a new text file. This does not write files until the user applies it.",
       inputSchema: createToolInputSchema,
       execute: (input) => services.createFileProposal({ ...input, workspaceRoot: options.workspaceRoot }),
+    }),
+    CreateDirectory: tool({
+      description:
+        "Create a pending proposal for a new directory. This does not create the directory until the user applies it.",
+      inputSchema: createDirectoryToolInputSchema,
+      execute: (input) =>
+        services.createDirectoryProposal({ ...input, workspaceRoot: options.workspaceRoot }),
     }),
   };
 }

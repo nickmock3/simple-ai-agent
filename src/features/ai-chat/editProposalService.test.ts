@@ -1,9 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   applyEditProposal,
+  createDirectoryProposalForWorkspace,
   createFileProposalForWorkspace,
   createEditProposalForWorkspace,
   rejectEditProposal,
@@ -62,6 +63,31 @@ describe("edit proposal service", () => {
       expect(proposal.diff).toContain("--- /dev/null");
       expect(proposal.diff).toContain("+++ docs/new.md");
       expect(() => readFileSync(filePath, "utf8")).toThrow();
+    } finally {
+      workspace.cleanup();
+    }
+  });
+
+  it("creates a pending proposal for a new directory without writing it", async () => {
+    const workspace = createWorkspace();
+    try {
+      const directoryPath = path.join(workspace.workspaceRoot, "docs");
+
+      const proposal = await createDirectoryProposalForWorkspace({
+        path: "docs",
+        workspaceRoot: workspace.workspaceRoot,
+      });
+
+      expect(proposal).toMatchObject({
+        newText: "",
+        oldText: "",
+        operation: "createDirectory",
+        path: "docs",
+        status: "pending",
+        title: "Create directory docs",
+      });
+      expect(proposal.diff).toContain("+++ docs/");
+      expect(existsSync(directoryPath)).toBe(false);
     } finally {
       workspace.cleanup();
     }
@@ -140,6 +166,29 @@ describe("edit proposal service", () => {
     }
   });
 
+  it("rejects directory proposals for existing paths and missing parents", async () => {
+    const workspace = createWorkspace();
+    try {
+      mkdirSync(path.join(workspace.workspaceRoot, "existing"));
+
+      await expect(
+        createDirectoryProposalForWorkspace({
+          path: "existing",
+          workspaceRoot: workspace.workspaceRoot,
+        }),
+      ).rejects.toThrow("already exists");
+
+      await expect(
+        createDirectoryProposalForWorkspace({
+          path: "missing/child",
+          workspaceRoot: workspace.workspaceRoot,
+        }),
+      ).rejects.toThrow("Parent directory does not exist");
+    } finally {
+      workspace.cleanup();
+    }
+  });
+
   it("applies one pending proposal after re-reading the file", async () => {
     const workspace = createWorkspace();
     try {
@@ -194,6 +243,61 @@ describe("edit proposal service", () => {
       expect(readFileSync(path.join(workspace.workspaceRoot, "docs", "new.md"), "utf8")).toBe(
         "# New file\n",
       );
+    } finally {
+      workspace.cleanup();
+    }
+  });
+
+  it("applies a pending directory proposal only when the target is still absent", async () => {
+    const workspace = createWorkspace();
+    try {
+      const result = await applyEditProposal({
+        dirtyPaths: [],
+        proposal: {
+          createdAt: "2026-05-09T00:00:00.000Z",
+          diff: "",
+          id: "proposal-1",
+          newText: "",
+          oldText: "",
+          operation: "createDirectory",
+          path: "docs",
+          status: "pending",
+          title: "Create directory docs",
+          updatedAt: "2026-05-09T00:00:00.000Z",
+        },
+        workspaceRoot: workspace.workspaceRoot,
+      });
+
+      expect(result.status).toBe("applied");
+      expect(existsSync(path.join(workspace.workspaceRoot, "docs"))).toBe(true);
+    } finally {
+      workspace.cleanup();
+    }
+  });
+
+  it("marks directory proposals as conflict when the target appears before apply", async () => {
+    const workspace = createWorkspace();
+    try {
+      mkdirSync(path.join(workspace.workspaceRoot, "docs"));
+
+      const result = await applyEditProposal({
+        dirtyPaths: [],
+        proposal: {
+          createdAt: "2026-05-09T00:00:00.000Z",
+          diff: "",
+          id: "proposal-1",
+          newText: "",
+          oldText: "",
+          operation: "createDirectory",
+          path: "docs",
+          status: "pending",
+          title: "Create directory docs",
+          updatedAt: "2026-05-09T00:00:00.000Z",
+        },
+        workspaceRoot: workspace.workspaceRoot,
+      });
+
+      expect(result.status).toBe("conflict");
     } finally {
       workspace.cleanup();
     }

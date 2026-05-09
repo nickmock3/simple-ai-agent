@@ -173,7 +173,9 @@ export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
 
           if (
             event.type === "tool-result" &&
-            (event.toolName === "Edit" || event.toolName === "Create")
+            (event.toolName === "Edit" ||
+              event.toolName === "Create" ||
+              event.toolName === "CreateDirectory")
           ) {
             const parsedProposal = isEditProposalLike(event.output);
             if (parsedProposal.success) {

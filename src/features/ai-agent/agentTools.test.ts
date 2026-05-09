@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { createAgentTools, createToolInputSchema, editToolInputSchema } from "./agentTools";
+import {
+  createAgentTools,
+  createDirectoryToolInputSchema,
+  createToolInputSchema,
+  editToolInputSchema,
+} from "./agentTools";
 
 describe("AI SDK agent tools", () => {
   it("validates Edit input with Zod but only creates an edit proposal", () => {
@@ -12,15 +17,21 @@ describe("AI SDK agent tools", () => {
     expect(() => createToolInputSchema.parse({ content: "hello", path: "" })).toThrow();
   });
 
+  it("validates CreateDirectory input with Zod", () => {
+    expect(() => createDirectoryToolInputSchema.parse({ path: "" })).toThrow();
+  });
+
   it("delegates tool execution to local services with the active workspace root", async () => {
     const readWorkspaceFile = vi.fn().mockResolvedValue({ content: "hello", path: "a.txt" });
     const globWorkspace = vi.fn();
     const grepWorkspace = vi.fn();
     const searchWorkspace = vi.fn();
     const createEditProposal = vi.fn();
+    const createDirectoryProposal = vi.fn();
     const createFileProposal = vi.fn();
 
     const tools = createAgentTools({
+      createDirectoryProposal,
       createEditProposal,
       createFileProposal,
       globWorkspace,
@@ -43,6 +54,12 @@ describe("AI SDK agent tools", () => {
     expect(createFileProposal).toHaveBeenCalledWith({
       content: "new",
       path: "new.txt",
+      workspaceRoot: "/tmp/workspace",
+    });
+
+    await tools.CreateDirectory.execute?.({ path: "docs" }, {} as never);
+    expect(createDirectoryProposal).toHaveBeenCalledWith({
+      path: "docs",
       workspaceRoot: "/tmp/workspace",
     });
   });

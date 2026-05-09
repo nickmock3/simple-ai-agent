@@ -38,12 +38,13 @@ describe("runAgentLoop", () => {
     expect(getLanguageModel).toHaveBeenCalledWith("deepseek-v4-pro");
     expect(streamText).toHaveBeenCalledWith(
       expect.objectContaining({
-        activeTools: ["Read", "Glob", "Grep", "Search", "Edit", "Create"],
+        activeTools: ["Read", "Glob", "Grep", "Search", "Edit", "Create", "CreateDirectory"],
         messages: [{ content: "Read README", role: "user" }],
         model: { modelId: "deepseek-v4-pro" },
         system: mainAgentProfile.systemPrompt,
         tools: expect.objectContaining({
           Create: expect.any(Object),
+          CreateDirectory: expect.any(Object),
           Edit: expect.any(Object),
           Glob: expect.any(Object),
           Grep: expect.any(Object),
