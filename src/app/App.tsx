@@ -23,6 +23,39 @@ export function App() {
     [selectedPath],
   );
 
+  const handleFileOperation = useCallback(
+    (operation:
+      | { kind: "directory" | "file"; operation: "create"; path: string }
+      | { operation: "delete"; path: string }
+      | { newPath: string; operation: "rename"; path: string }) => {
+      if (!selectedPath) {
+        return;
+      }
+
+      if (operation.operation === "delete") {
+        if (selectedPath === operation.path || selectedPath.startsWith(`${operation.path}/`)) {
+          setSelectedPath(null);
+          setDirtyPaths([]);
+        }
+        return;
+      }
+
+      if (operation.operation === "rename") {
+        if (selectedPath === operation.path) {
+          setSelectedPath(operation.newPath);
+          setDirtyPaths([]);
+          return;
+        }
+
+        if (selectedPath.startsWith(`${operation.path}/`)) {
+          setSelectedPath(`${operation.newPath}/${selectedPath.slice(operation.path.length + 1)}`);
+          setDirtyPaths([]);
+        }
+      }
+    },
+    [selectedPath],
+  );
+
   return (
     <main className="app-shell" aria-label="シンプルAIエージェント">
       <WorkspaceBar
@@ -36,6 +69,8 @@ export function App() {
       />
       <section className="three-pane-layout" aria-label="エディターワークスペース">
         <FileTreePane
+          dirtyPaths={dirtyPaths}
+          onFileOperation={handleFileOperation}
           workspaceRoot={workspaceRoot}
           selectedPath={selectedPath}
           onFileSelected={(path) => {

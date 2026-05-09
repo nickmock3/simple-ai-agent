@@ -256,7 +256,7 @@ button {
 .pane-heading-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 4px;
 }
 
 .workspace-tree-root {
@@ -282,6 +282,25 @@ button {
   display: grid;
   gap: 6px;
   margin: 0 0 14px;
+}
+
+.file-operation-form {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px;
+  border: 1px solid #e2e7ee;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.file-operation-form .filter-field {
+  margin: 0;
+}
+
+.file-operation-actions {
+  display: flex;
+  gap: 8px;
 }
 
 .file-list {

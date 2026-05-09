@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import { z } from "zod";
 
 const fileTreeItemSchema = z.object({
@@ -21,7 +22,25 @@ type FileTreeNode = {
   children: FileTreeNode[];
 };
 
+type FileOperationEvent =
+  | {
+      kind: "directory" | "file";
+      operation: "create";
+      path: string;
+    }
+  | {
+      operation: "delete";
+      path: string;
+    }
+  | {
+      newPath: string;
+      operation: "rename";
+      path: string;
+    };
+
 type FileTreePaneProps = {
+  dirtyPaths?: string[];
+  onFileOperation?: (operation: FileOperationEvent) => void;
   workspaceRoot: string | null;
   selectedPath: string | null;
   onFileSelected(path: string): void;
@@ -141,6 +160,8 @@ function flattenVisibleTree(
 }
 
 export function FileTreePane({
+  dirtyPaths = [],
+  onFileOperation,
   workspaceRoot,
   selectedPath,
   onFileSelected,
@@ -150,6 +171,12 @@ export function FileTreePane({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isTruncated, setIsTruncated] = useState(false);
+  const [operationMode, setOperationMode] = useState<"create-directory" | "create-file" | "rename" | null>(
+    null,
+  );
+  const [operationPath, setOperationPath] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [activeItem, setActiveItem] = useState<Pick<FileTreeNode, "kind" | "path"> | null>(null);
   const [collapsedDirectories, setCollapsedDirectories] = useState<Set<string>>(
     () => new Set(),
   );
@@ -207,10 +234,13 @@ export function FileTreePane({
       });
 
     return () => abortController.abort();
-  }, [filter, workspaceRoot]);
+  }, [filter, refreshKey, workspaceRoot]);
 
   useEffect(() => {
     setCollapsedDirectories(new Set());
+    setActiveItem(null);
+    setOperationMode(null);
+    setOperationPath("");
   }, [workspaceRoot]);
 
   const visibleFiles = useMemo(
@@ -236,13 +266,199 @@ export function FileTreePane({
     });
   }
 
+  function selectedOperationTarget() {
+    if (activeItem) {
+      return activeItem;
+    }
+    if (selectedPath) {
+      return { kind: "file" as const, path: selectedPath };
+    }
+    return null;
+  }
+
+  function hasDirtyFile(targetPath: string) {
+    return dirtyPaths.some(
+      (dirtyPath) => dirtyPath === targetPath || dirtyPath.startsWith(`${targetPath}/`),
+    );
+  }
+
+  function openOperationForm(mode: "create-directory" | "create-file" | "rename") {
+    setErrorMessage(null);
+    setOperationMode(mode);
+    if (mode === "rename") {
+      const target = selectedOperationTarget();
+      if (!target) {
+        setErrorMessage("名前変更する項目を選択してください");
+        setOperationMode(null);
+        return;
+      }
+      if (hasDirtyFile(target.path)) {
+        setErrorMessage("未保存の変更があるファイルは削除または名前変更できません");
+        setOperationMode(null);
+        return;
+      }
+      setOperationPath(target.path);
+      return;
+    }
+    setOperationPath("");
+  }
+
+  async function runFileOperation(operation: FileOperationEvent) {
+    if (!workspaceRoot) {
+      return;
+    }
+
+    setIsLoading(true);
+    setErrorMessage(null);
+
+    try {
+      const response = await fetch("/api/files/operations", {
+        body: JSON.stringify({
+          ...operation,
+          workspaceRoot,
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+      const body: unknown = await response.json();
+      if (!response.ok) {
+        const parsedError = z.object({ message: z.string() }).safeParse(body);
+        throw new Error(
+          parsedError.success ? parsedError.data.message : "ファイル操作に失敗しました",
+        );
+      }
+
+      setOperationMode(null);
+      setOperationPath("");
+      setRefreshKey((current) => current + 1);
+      onFileOperation?.(operation);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "ファイル操作に失敗しました",
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  async function submitOperationForm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmedPath = operationPath.trim();
+    if (!trimmedPath || !operationMode) {
+      setErrorMessage("操作するパスを入力してください");
+      return;
+    }
+
+    if (operationMode === "create-file") {
+      await runFileOperation({
+        kind: "file",
+        operation: "create",
+        path: trimmedPath,
+      });
+      return;
+    }
+
+    if (operationMode === "create-directory") {
+      await runFileOperation({
+        kind: "directory",
+        operation: "create",
+        path: trimmedPath,
+      });
+      return;
+    }
+
+    const target = selectedOperationTarget();
+    if (!target) {
+      setErrorMessage("名前変更する項目を選択してください");
+      return;
+    }
+    if (hasDirtyFile(target.path)) {
+      setErrorMessage("未保存の変更があるファイルは削除または名前変更できません");
+      return;
+    }
+    if (!window.confirm(`${target.path} の名前を変更しますか?`)) {
+      return;
+    }
+
+    await runFileOperation({
+      newPath: trimmedPath,
+      operation: "rename",
+      path: target.path,
+    });
+  }
+
+  async function deleteSelectedItem() {
+    const target = selectedOperationTarget();
+    setErrorMessage(null);
+
+    if (!target) {
+      setErrorMessage("削除する項目を選択してください");
+      return;
+    }
+    if (hasDirtyFile(target.path)) {
+      setErrorMessage("未保存の変更があるファイルは削除または名前変更できません");
+      return;
+    }
+    if (!window.confirm(`${target.path} を削除しますか?`)) {
+      return;
+    }
+
+    await runFileOperation({
+      operation: "delete",
+      path: target.path,
+    });
+  }
+
+  const operationSubmitLabel =
+    operationMode === "create-file"
+      ? "作成する"
+      : operationMode === "create-directory"
+        ? "作成する"
+        : "名前を変更する";
+
   return (
     <aside className="pane file-tree-pane" aria-label="ファイルツリー">
       <div className="pane-heading">
         <h2>EXPLORER</h2>
-        <div className="pane-heading-actions" aria-hidden="true">
-          <span>...</span>
-          <span>+</span>
+        <div className="pane-heading-actions">
+          <button
+            type="button"
+            className="icon-action"
+            disabled={!workspaceRoot}
+            aria-label="ファイルを作成"
+            onClick={() => openOperationForm("create-file")}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="icon-action"
+            disabled={!workspaceRoot}
+            aria-label="ディレクトリを作成"
+            onClick={() => openOperationForm("create-directory")}
+          >
+            □
+          </button>
+          <button
+            type="button"
+            className="icon-action"
+            disabled={!workspaceRoot}
+            aria-label="選択中の項目名を変更"
+            onClick={() => openOperationForm("rename")}
+          >
+            I
+          </button>
+          <button
+            type="button"
+            className="icon-action"
+            disabled={!workspaceRoot}
+            aria-label="選択中の項目を削除"
+            onClick={() => {
+              void deleteSelectedItem();
+            }}
+          >
+            ×
+          </button>
         </div>
       </div>
       <div className="workspace-tree-root">
@@ -259,6 +475,36 @@ export function FileTreePane({
           onChange={(event) => setFilter(event.target.value)}
         />
       </label>
+      {operationMode ? (
+        <form className="file-operation-form" onSubmit={(event) => void submitOperationForm(event)}>
+          <label className="filter-field">
+            <span>{operationMode === "rename" ? "変更後のパス" : "作成するパス"}</span>
+            <input
+              type="text"
+              aria-label={operationMode === "rename" ? "変更後のパス" : "作成するパス"}
+              disabled={!workspaceRoot || isLoading}
+              value={operationPath}
+              onChange={(event) => setOperationPath(event.target.value)}
+            />
+          </label>
+          <div className="file-operation-actions">
+            <button type="submit" className="secondary-action" disabled={!workspaceRoot || isLoading}>
+              {operationSubmitLabel}
+            </button>
+            <button
+              type="button"
+              className="secondary-action"
+              disabled={isLoading}
+              onClick={() => {
+                setOperationMode(null);
+                setOperationPath("");
+              }}
+            >
+              キャンセル
+            </button>
+          </div>
+        </form>
+      ) : null}
       {!workspaceRoot ? (
         <p className="pane-empty">ワークスペースを選択するとファイルを表示します。</p>
       ) : null}
@@ -298,6 +544,7 @@ export function FileTreePane({
                   aria-level={depth + 1}
                   style={{ paddingInlineStart: `${10 + depth * 18}px` }}
                   onClick={() => {
+                    setActiveItem({ kind: node.kind, path: node.path });
                     if (isDirectory) {
                       toggleDirectory(node.path);
                       return;

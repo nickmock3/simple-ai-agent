@@ -100,4 +100,73 @@ describe("FileTreePane", () => {
       "true",
     );
   });
+
+  it("creates files from the left pane and refreshes the file tree", async () => {
+    const fetchMock = mockFileTreeFetch();
+
+    render(
+      <FileTreePane
+        dirtyPaths={[]}
+        onFileOperation={vi.fn()}
+        onFileSelected={vi.fn()}
+        selectedPath={null}
+        workspaceRoot="/tmp/workspace"
+      />,
+    );
+
+    await screen.findByRole("treeitem", { name: "README.md" });
+    fireEvent.click(screen.getByRole("button", { name: "ファイルを作成" }));
+    fireEvent.change(screen.getByLabelText("作成するパス"), {
+      target: { value: "docs/new.md" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "作成する" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/files/operations",
+        expect.objectContaining({
+          body: JSON.stringify({
+            kind: "file",
+            operation: "create",
+            path: "docs/new.md",
+            workspaceRoot: "/tmp/workspace",
+          }),
+          method: "POST",
+        }),
+      );
+    });
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.filter(([input]) => String(input).includes("/api/files/tree"))).toHaveLength(2);
+    });
+  });
+
+  it("confirms destructive operations and blocks dirty open files", async () => {
+    const fetchMock = mockFileTreeFetch();
+    const onFileOperation = vi.fn();
+    vi.stubGlobal("confirm", vi.fn(() => true));
+
+    render(
+      <FileTreePane
+        dirtyPaths={["src/index.ts"]}
+        onFileOperation={onFileOperation}
+        onFileSelected={vi.fn()}
+        selectedPath="src/index.ts"
+        workspaceRoot="/tmp/workspace"
+      />,
+    );
+
+    await screen.findByRole("treeitem", { name: "index.ts" });
+    fireEvent.click(screen.getByRole("button", { name: "選択中の項目を削除" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "未保存の変更があるファイルは削除または名前変更できません",
+    );
+    expect(fetchMock).not.toHaveBeenCalledWith("/api/files/operations", expect.anything());
+
+    fireEvent.click(screen.getByRole("button", { name: "選択中の項目名を変更" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "未保存の変更があるファイルは削除または名前変更できません",
+    );
+    expect(onFileOperation).not.toHaveBeenCalled();
+  });
 });

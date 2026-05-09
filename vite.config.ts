@@ -4,6 +4,7 @@ import { defineConfig } from "vitest/config";
 import { createAgentChatApiHandler } from "./src/features/ai-chat/agentChatApi";
 import { createConversationApiHandler } from "./src/features/ai-chat/conversationApi";
 import { createFileContentApiHandler } from "./src/features/editor/fileContentApi";
+import { createFileOperationsApiHandler } from "./src/features/file-tree/fileOperationsApi";
 import { createFileTreeApiHandler } from "./src/features/file-tree/fileTreeApi";
 import { createWorkspaceApiHandler } from "./src/features/workspace/workspaceApi";
 import { createNativeMacOSDirectoryPicker } from "./src/features/workspace/workspacePicker";
@@ -26,6 +27,7 @@ export default defineConfig(({ mode }) => {
     createNativeMacOSDirectoryPicker(),
   );
   const fileTreeApiHandler = createFileTreeApiHandler();
+  const fileOperationsApiHandler = createFileOperationsApiHandler();
   const fileContentApiHandler = createFileContentApiHandler();
   const conversationApiHandler = createConversationApiHandler();
   const agentChatApiHandler = createAgentChatApiHandler();
@@ -74,6 +76,20 @@ export default defineConfig(({ mode }) => {
               },
             );
             const apiResponse = await fileContentApiHandler(apiRequest);
+            await writeResponse(response, apiResponse);
+          });
+          server.middlewares.use("/api/files/operations", async (request, response) => {
+            const chunks: Buffer[] = [];
+            for await (const chunk of request) {
+              chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+            }
+
+            const apiRequest = new Request("http://localhost/api/files/operations", {
+              body: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
+              headers: request.headers as HeadersInit,
+              method: request.method,
+            });
+            const apiResponse = await fileOperationsApiHandler(apiRequest);
             await writeResponse(response, apiResponse);
           });
           server.middlewares.use("/api/conversations", async (request, response) => {
