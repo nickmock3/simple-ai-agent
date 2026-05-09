@@ -1,0 +1,116 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EditorPane } from "./EditorPane";
+
+vi.mock("@uiw/react-codemirror", () => ({
+  default: ({ onChange, value }: { onChange: (value: string) => void; value: string }) => (
+    <textarea
+      aria-label="エディター本文"
+      onChange={(event) => onChange(event.currentTarget.value)}
+      value={value}
+    />
+  ),
+}));
+
+const fileContents = new Map<string, string>();
+
+function mockFetch() {
+  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? new URL(input, window.location.origin) : new URL(input.toString());
+
+    if (url.pathname === "/api/files/content" && (!init?.method || init.method === "GET")) {
+      const filePath = url.searchParams.get("path") ?? "";
+      const content = fileContents.get(filePath);
+
+      if (content === undefined) {
+        return Response.json({ message: "not found" }, { status: 404 });
+      }
+
+      return Response.json({ content, path: filePath }, { status: 200 });
+    }
+
+    if (url.pathname === "/api/files/content" && init?.method === "PUT") {
+      const body = JSON.parse(String(init.body)) as { content: string; path: string };
+      fileContents.set(body.path, body.content);
+      return Response.json({ content: body.content, path: body.path }, { status: 200 });
+    }
+
+    return Response.json({ message: "unexpected request" }, { status: 500 });
+  });
+}
+
+describe("EditorPane", () => {
+  beforeEach(() => {
+    fileContents.clear();
+    fileContents.set("src/app.ts", "app v1");
+    fileContents.set("src/util.ts", "util v1");
+    vi.stubGlobal("fetch", mockFetch());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("opens selected files as reusable tabs and switches between them", async () => {
+    const { rerender } = render(
+      <EditorPane workspaceRoot="/workspace" selectedPath="src/app.ts" />,
+    );
+
+    expect(await screen.findByRole("tab", { name: /src\/app\.ts/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByLabelText("エディター本文")).toHaveValue("app v1");
+
+    rerender(<EditorPane workspaceRoot="/workspace" selectedPath="src/util.ts" />);
+
+    expect(await screen.findByRole("tab", { name: /src\/util\.ts/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("tab", { name: /src\/app\.ts/ })).toBeInTheDocument();
+    expect(screen.getByLabelText("エディター本文")).toHaveValue("util v1");
+
+    rerender(<EditorPane workspaceRoot="/workspace" selectedPath="src/app.ts" />);
+
+    expect(await screen.findByRole("tab", { name: /src\/app\.ts/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getAllByRole("tab", { name: /src\/app\.ts/ })).toHaveLength(1);
+    expect(screen.getByLabelText("エディター本文")).toHaveValue("app v1");
+  });
+
+  it("marks dirty tabs and asks before closing unsaved content", async () => {
+    const confirmSpy = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirmSpy);
+
+    render(<EditorPane workspaceRoot="/workspace" selectedPath="src/app.ts" />);
+
+    fireEvent.change(await screen.findByLabelText("エディター本文"), {
+      target: { value: "changed" },
+    });
+
+    expect(screen.getByRole("tab", { name: /src\/app\.ts.*未保存/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "src/app.ts を閉じる" }));
+
+    expect(confirmSpy).toHaveBeenCalledWith("src/app.ts には未保存の変更があります。破棄して閉じますか？");
+    expect(screen.getByRole("tab", { name: /src\/app\.ts.*未保存/ })).toBeInTheDocument();
+  });
+
+  it("refreshes an already open tab when an applied edit changes its file", async () => {
+    const { rerender } = render(
+      <EditorPane workspaceRoot="/workspace" selectedPath="src/app.ts" refreshKey={0} />,
+    );
+
+    expect(await screen.findByLabelText("エディター本文")).toHaveValue("app v1");
+
+    fileContents.set("src/app.ts", "app v2");
+    rerender(<EditorPane workspaceRoot="/workspace" selectedPath="src/app.ts" refreshKey={1} />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("エディター本文")).toHaveValue("app v2");
+    });
+  });
+});

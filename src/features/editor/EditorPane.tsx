@@ -1,7 +1,7 @@
 import CodeMirror from "@uiw/react-codemirror";
 import { markdown } from "@codemirror/lang-markdown";
 import { javascript } from "@codemirror/lang-javascript";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 
 const fileContentResponseSchema = z.object({
@@ -10,10 +10,19 @@ const fileContentResponseSchema = z.object({
 });
 
 type EditorPaneProps = {
+  onActivePathChange?: (path: string | null) => void;
   onDirtyStateChange?: (path: string | null, isDirty: boolean) => void;
   refreshKey?: number;
   workspaceRoot: string | null;
   selectedPath: string | null;
+};
+
+type EditorTab = {
+  content: string;
+  errorMessage: string | null;
+  isLoading: boolean;
+  path: string;
+  savedContent: string;
 };
 
 function extensionsForPath(path: string | null) {
@@ -30,42 +39,40 @@ function extensionsForPath(path: string | null) {
 }
 
 export function EditorPane({
+  onActivePathChange,
   onDirtyStateChange,
   refreshKey = 0,
   workspaceRoot,
   selectedPath,
 }: EditorPaneProps) {
-  const [content, setContent] = useState("");
-  const [savedContent, setSavedContent] = useState("");
-  const [openedPath, setOpenedPath] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [tabs, setTabs] = useState<EditorTab[]>([]);
+  const [activePath, setActivePath] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const isDirty = content !== savedContent;
-  const editorExtensions = useMemo(
-    () => extensionsForPath(openedPath),
-    [openedPath],
-  );
+  const activePathRef = useRef(activePath);
+  const tabsRef = useRef(tabs);
+  const previousRefreshKeyRef = useRef(refreshKey);
 
   useEffect(() => {
-    if (!workspaceRoot || !selectedPath) {
-      setContent("");
-      setSavedContent("");
-      setOpenedPath(null);
-      setErrorMessage(null);
-      return;
-    }
+    activePathRef.current = activePath;
+  }, [activePath]);
 
-    const abortController = new AbortController();
+  useEffect(() => {
+    tabsRef.current = tabs;
+  }, [tabs]);
+
+  const activeTab = tabs.find((tab) => tab.path === activePath) ?? null;
+  const isDirty = activeTab ? activeTab.content !== activeTab.savedContent : false;
+  const editorExtensions = useMemo(
+    () => extensionsForPath(activeTab?.path ?? null),
+    [activeTab?.path],
+  );
+
+  async function loadFile(root: string, path: string, signal: AbortSignal) {
     const url = new URL("/api/files/content", window.location.origin);
-    url.searchParams.set("workspaceRoot", workspaceRoot);
-    url.searchParams.set("path", selectedPath);
+    url.searchParams.set("workspaceRoot", root);
+    url.searchParams.set("path", path);
 
-    setIsLoading(true);
-    setErrorMessage(null);
-
-    fetch(url, { signal: abortController.signal })
+    return fetch(url, { signal })
       .then(async (response) => {
         const body: unknown = await response.json();
         if (!response.ok) {
@@ -77,49 +84,229 @@ export function EditorPane({
           );
         }
         return fileContentResponseSchema.parse(body);
-      })
+      });
+  }
+
+  useEffect(() => {
+    if (!workspaceRoot) {
+      setTabs([]);
+      setActivePath(null);
+    }
+  }, [workspaceRoot]);
+
+  useEffect(() => {
+    if (!workspaceRoot || !selectedPath) {
+      return;
+    }
+
+    const existingTab = tabsRef.current.find((tab) => tab.path === selectedPath);
+    setActivePath(selectedPath);
+
+    if (existingTab) {
+      return;
+    }
+
+    const abortController = new AbortController();
+    const pathToOpen = selectedPath;
+
+    setTabs((currentTabs) => {
+      if (currentTabs.some((tab) => tab.path === pathToOpen)) {
+        return currentTabs;
+      }
+      return [
+        ...currentTabs,
+        {
+          content: "",
+          errorMessage: null,
+          isLoading: true,
+          path: pathToOpen,
+          savedContent: "",
+        },
+      ];
+    });
+
+    loadFile(workspaceRoot, pathToOpen, abortController.signal)
       .then((body) => {
-        setContent(body.content);
-        setSavedContent(body.content);
-        setOpenedPath(body.path);
+        setTabs((currentTabs) =>
+          currentTabs.map((tab) =>
+            tab.path === pathToOpen
+              ? {
+                  content: body.content,
+                  errorMessage: null,
+                  isLoading: false,
+                  path: body.path,
+                  savedContent: body.content,
+                }
+              : tab,
+          ),
+        );
+        setActivePath(body.path);
       })
       .catch((error) => {
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
         }
-        setContent("");
-        setSavedContent("");
-        setOpenedPath(null);
-        setErrorMessage(
-          error instanceof Error ? error.message : "ファイルを開けませんでした",
+        setTabs((currentTabs) =>
+          currentTabs.map((tab) =>
+            tab.path === pathToOpen
+              ? {
+                  ...tab,
+                  content: "",
+                  errorMessage:
+                    error instanceof Error ? error.message : "ファイルを開けませんでした",
+                  isLoading: false,
+                  savedContent: "",
+                }
+              : tab,
+          ),
         );
-      })
-      .finally(() => {
-        if (!abortController.signal.aborted) {
-          setIsLoading(false);
-        }
       });
 
     return () => abortController.abort();
-  }, [refreshKey, selectedPath, workspaceRoot]);
+  }, [selectedPath, workspaceRoot]);
 
   useEffect(() => {
-    onDirtyStateChange?.(openedPath, isDirty);
-  }, [isDirty, onDirtyStateChange, openedPath]);
+    if (previousRefreshKeyRef.current === refreshKey) {
+      return;
+    }
+
+    previousRefreshKeyRef.current = refreshKey;
+
+    if (!workspaceRoot) {
+      return;
+    }
+
+    const pathToRefresh = selectedPath ?? activePathRef.current;
+    if (!pathToRefresh) {
+      return;
+    }
+
+    const abortController = new AbortController();
+    activateTab(pathToRefresh);
+    setTabs((currentTabs) => {
+      if (currentTabs.some((tab) => tab.path === pathToRefresh)) {
+        return currentTabs.map((tab) =>
+          tab.path === pathToRefresh
+            ? { ...tab, errorMessage: null, isLoading: true }
+            : tab,
+        );
+      }
+      return [
+        ...currentTabs,
+        {
+          content: "",
+          errorMessage: null,
+          isLoading: true,
+          path: pathToRefresh,
+          savedContent: "",
+        },
+      ];
+    });
+
+    loadFile(workspaceRoot, pathToRefresh, abortController.signal)
+      .then((body) => {
+        setTabs((currentTabs) =>
+          currentTabs.map((tab) =>
+            tab.path === pathToRefresh
+              ? {
+                  content: body.content,
+                  errorMessage: null,
+                  isLoading: false,
+                  path: body.path,
+                  savedContent: body.content,
+                }
+              : tab,
+          ),
+        );
+        activateTab(body.path);
+      })
+      .catch((error) => {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        setTabs((currentTabs) =>
+          currentTabs.map((tab) =>
+            tab.path === pathToRefresh
+              ? {
+                  ...tab,
+                  errorMessage:
+                    error instanceof Error ? error.message : "ファイルを開けませんでした",
+                  isLoading: false,
+                }
+              : tab,
+          ),
+        );
+      });
+
+    return () => abortController.abort();
+  }, [onActivePathChange, refreshKey, selectedPath, workspaceRoot]);
+
+  useEffect(() => {
+    onDirtyStateChange?.(activeTab?.path ?? null, isDirty);
+  }, [activeTab?.path, isDirty, onDirtyStateChange]);
+
+  function activateTab(path: string | null) {
+    setActivePath(path);
+    onActivePathChange?.(path);
+  }
+
+  function updateActiveContent(nextContent: string) {
+    if (!activeTab) {
+      return;
+    }
+
+    setTabs((currentTabs) =>
+      currentTabs.map((tab) =>
+        tab.path === activeTab.path ? { ...tab, content: nextContent } : tab,
+      ),
+    );
+  }
+
+  function closeTab(path: string) {
+    const currentTabs = tabsRef.current;
+    const tab = currentTabs.find((currentTab) => currentTab.path === path);
+    if (!tab) {
+      return;
+    }
+
+    if (tab.content !== tab.savedContent) {
+      const shouldDiscard = window.confirm(
+        `${path} には未保存の変更があります。破棄して閉じますか？`,
+      );
+      if (!shouldDiscard) {
+        return;
+      }
+    }
+
+    const closingIndex = currentTabs.findIndex((currentTab) => currentTab.path === path);
+    const nextTabs = currentTabs.filter((currentTab) => currentTab.path !== path);
+    setTabs(nextTabs);
+
+    if (path === activePath) {
+      const nextActiveTab = nextTabs[Math.max(0, closingIndex - 1)] ?? nextTabs[0] ?? null;
+      activateTab(nextActiveTab?.path ?? null);
+    }
+  }
 
   async function saveFile() {
-    if (!workspaceRoot || !openedPath) {
+    if (!workspaceRoot || !activeTab) {
       return;
     }
 
     setIsSaving(true);
-    setErrorMessage(null);
+    const pathToSave = activeTab.path;
+    const contentToSave = activeTab.content;
+    setTabs((currentTabs) =>
+      currentTabs.map((tab) =>
+        tab.path === pathToSave ? { ...tab, errorMessage: null } : tab,
+      ),
+    );
 
     try {
       const response = await fetch("/api/files/content", {
         body: JSON.stringify({
-          content,
-          path: openedPath,
+          content: contentToSave,
+          path: pathToSave,
           workspaceRoot,
         }),
         headers: { "content-type": "application/json" },
@@ -135,12 +322,31 @@ export function EditorPane({
         );
       }
       const parsedBody = fileContentResponseSchema.parse(body);
-      setContent(parsedBody.content);
-      setSavedContent(parsedBody.content);
-      setOpenedPath(parsedBody.path);
+      setTabs((currentTabs) =>
+        currentTabs.map((tab) =>
+          tab.path === pathToSave
+            ? {
+                ...tab,
+                content: parsedBody.content,
+                errorMessage: null,
+                path: parsedBody.path,
+                savedContent: parsedBody.content,
+              }
+            : tab,
+        ),
+      );
+      setActivePath(parsedBody.path);
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "ファイルを保存できませんでした",
+      setTabs((currentTabs) =>
+        currentTabs.map((tab) =>
+          tab.path === pathToSave
+            ? {
+                ...tab,
+                errorMessage:
+                  error instanceof Error ? error.message : "ファイルを保存できませんでした",
+              }
+            : tab,
+        ),
       );
     } finally {
       setIsSaving(false);
@@ -149,17 +355,41 @@ export function EditorPane({
 
   return (
     <section className="pane editor-pane" aria-label="テキストエディター">
-      <div className="editor-tabs">
-        <div className="editor-tab" aria-current={openedPath ? "page" : undefined}>
-          <span aria-hidden="true">=</span>
-          <strong>{openedPath ?? "ファイル未選択"}</strong>
-          <span className="dirty-dot" aria-hidden={!isDirty}>
-            {isDirty ? "*" : ""}
-          </span>
-        </div>
-        <button type="button" className="icon-action" aria-label="新しいタブ">
-          +
-        </button>
+      <div className="editor-tabs" role="tablist" aria-label="開いているファイル">
+        {tabs.length > 0 ? (
+          tabs.map((tab) => {
+            const tabIsDirty = tab.content !== tab.savedContent;
+            return (
+              <div className="editor-tab-item" key={tab.path}>
+                <button
+                  type="button"
+                  className="editor-tab"
+                  role="tab"
+                  aria-label={`${tab.path}${tabIsDirty ? " 未保存" : ""}`}
+                  aria-selected={tab.path === activePath}
+                  onClick={() => activateTab(tab.path)}
+                >
+                  <span aria-hidden="true">=</span>
+                  <strong>{tab.path}</strong>
+                  {tabIsDirty ? <span className="dirty-dot">未保存</span> : null}
+                </button>
+                <button
+                  type="button"
+                  className="tab-close-button"
+                  aria-label={`${tab.path} を閉じる`}
+                  onClick={() => closeTab(tab.path)}
+                >
+                  ×
+                </button>
+              </div>
+            );
+          })
+        ) : (
+          <div className="editor-tab editor-tab-placeholder" aria-current="page">
+            <span aria-hidden="true">=</span>
+            <strong>ファイル未選択</strong>
+          </div>
+        )}
       </div>
       <div className="editor-toolbar">
         <span className="opened-path">UTF-8</span>
@@ -168,29 +398,29 @@ export function EditorPane({
         <button
           type="button"
           className="secondary-action"
-          disabled={!openedPath || !isDirty || isSaving}
+          disabled={!activeTab || !isDirty || isSaving}
           onClick={saveFile}
         >
           {isSaving ? "保存中..." : "保存"}
         </button>
       </div>
-      {isLoading ? <p className="pane-empty">読み込み中...</p> : null}
-      {errorMessage ? (
+      {activeTab?.isLoading ? <p className="pane-empty">読み込み中...</p> : null}
+      {activeTab?.errorMessage ? (
         <div className="pane-error" role="alert">
-          {errorMessage}
+          {activeTab.errorMessage}
         </div>
       ) : null}
-      {openedPath ? (
+      {activeTab ? (
         <div className="editor-surface">
           <CodeMirror
-            value={content}
+            value={activeTab.content}
             minHeight="100%"
             basicSetup={{
               foldGutter: true,
               lineNumbers: true,
             }}
             extensions={editorExtensions}
-            onChange={setContent}
+            onChange={updateActiveContent}
           />
         </div>
       ) : (

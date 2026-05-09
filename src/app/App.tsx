@@ -87,6 +87,7 @@ export function App() {
           }}
         />
         <EditorPane
+          onActivePathChange={setSelectedPath}
           onDirtyStateChange={handleDirtyStateChange}
           refreshKey={editorRefreshKey}
           workspaceRoot={workspaceRoot}
