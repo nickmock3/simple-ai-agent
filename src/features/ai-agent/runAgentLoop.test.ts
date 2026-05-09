@@ -41,7 +41,7 @@ describe("runAgentLoop", () => {
         activeTools: ["Read", "Glob", "Grep", "Search", "Edit", "Create", "CreateDirectory"],
         messages: [{ content: "Read README", role: "user" }],
         model: { modelId: "deepseek-v4-pro" },
-        system: mainAgentProfile.systemPrompt,
+        system: expect.stringContaining(mainAgentProfile.systemPrompt),
         tools: expect.objectContaining({
           Create: expect.any(Object),
           CreateDirectory: expect.any(Object),
@@ -64,5 +64,43 @@ describe("runAgentLoop", () => {
       },
       { finishReason: "stop", totalUsage: { totalTokens: 4 }, type: "finish" },
     ]);
+  });
+
+  it("loads workspace AGENTS.md and appends it after fixed and profile system rules", async () => {
+    const streamText = vi.fn().mockReturnValue({
+      fullStream: (async function* () {
+        yield { finishReason: "stop", totalUsage: { totalTokens: 1 }, type: "finish" };
+      })(),
+    });
+    const loadWorkspaceInstructions = vi.fn().mockResolvedValue({
+      content: "Use workspace conventions.",
+      hash: "hash",
+      loaded: true,
+      loadedAt: "2026-05-10T00:00:00.000Z",
+      path: "AGENTS.md",
+    });
+
+    for await (const _event of runAgentLoop({
+      loadWorkspaceInstructions,
+      messages: [{ content: "Follow instructions", role: "user" }],
+      modelProvider: { getLanguageModel: vi.fn().mockReturnValue({}) },
+      profile: mainAgentProfile,
+      streamText,
+      workspaceRoot: "/tmp/workspace",
+    })) {
+      // drain stream
+    }
+
+    expect(loadWorkspaceInstructions).toHaveBeenCalledWith({ workspaceRoot: "/tmp/workspace" });
+    const system = streamText.mock.calls[0]?.[0]?.system;
+    expect(system).toContain("Never access files outside the active workspace");
+    expect(system).toContain(mainAgentProfile.systemPrompt);
+    expect(system).toContain("Use workspace conventions.");
+    expect(system.indexOf("Never access files outside")).toBeLessThan(
+      system.indexOf(mainAgentProfile.systemPrompt),
+    );
+    expect(system.indexOf(mainAgentProfile.systemPrompt)).toBeLessThan(
+      system.indexOf("Use workspace conventions."),
+    );
   });
 });

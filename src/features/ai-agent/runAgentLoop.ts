@@ -2,6 +2,12 @@ import { streamText as defaultStreamText, type ModelMessage, type ToolSet } from
 import { createAgentTools, type CreateAgentToolsOptions } from "./agentTools";
 import type { AgentProfile } from "./agentProfiles";
 import type { ModelProvider } from "./modelProvider";
+import {
+  composeAgentSystemPrompt,
+  loadWorkspaceAgentsInstructions,
+  type LoadWorkspaceAgentsInstructionsOptions,
+  type WorkspaceInstructions,
+} from "./workspaceInstructions";
 
 export type AgentLoopEvent =
   | { text: string; type: "text-delta" }
@@ -24,6 +30,9 @@ type StreamTextFunction = (options: {
 
 export type RunAgentLoopOptions = {
   createTools?: (options: CreateAgentToolsOptions) => ToolSet;
+  loadWorkspaceInstructions?: (
+    options: LoadWorkspaceAgentsInstructionsOptions,
+  ) => Promise<WorkspaceInstructions>;
   messages: ModelMessage[];
   modelProvider: ModelProvider;
   profile: AgentProfile;
@@ -85,6 +94,11 @@ function mapStreamPart(part: unknown): AgentLoopEvent | null {
 export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerator<AgentLoopEvent> {
   const streamText = options.streamText ?? (defaultStreamText as unknown as StreamTextFunction);
   const createTools = options.createTools ?? createAgentTools;
+  const loadWorkspaceInstructions =
+    options.loadWorkspaceInstructions ?? loadWorkspaceAgentsInstructions;
+  const workspaceInstructions = await loadWorkspaceInstructions({
+    workspaceRoot: options.workspaceRoot,
+  });
   const tools = createTools({
     ...options.toolServices,
     workspaceRoot: options.workspaceRoot,
@@ -95,7 +109,10 @@ export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerato
     messages: options.messages,
     model: options.modelProvider.getLanguageModel(options.profile.model),
     stopWhen: options.profile.stopWhen,
-    system: options.profile.systemPrompt,
+    system: composeAgentSystemPrompt({
+      profileSystemPrompt: options.profile.systemPrompt,
+      workspaceInstructions,
+    }),
     temperature: options.profile.temperature,
     tools,
   });
