@@ -20,12 +20,23 @@ export const editProposalSchema = z.object({
   updatedAt: z.string().datetime(),
 });
 
+export const toolActivitySchema = z.object({
+  createdAt: z.string().datetime(),
+  detail: z.string().min(1).optional(),
+  id: z.string().min(1),
+  label: z.string().min(1),
+  status: z.enum(["running", "completed", "failed"]),
+  toolCallId: z.string().min(1),
+  toolName: z.string().min(1),
+});
+
 export const conversationSchema = z.object({
   createdAt: z.string().datetime(),
   editProposals: z.array(editProposalSchema),
   id: z.string().min(1),
   lastOpenedAt: z.string().datetime(),
   messages: z.array(conversationMessageSchema),
+  toolActivities: z.array(toolActivitySchema).default([]),
   title: z.string().min(1),
   updatedAt: z.string().datetime(),
   workspaceId: z.string().min(1),
@@ -46,3 +57,4 @@ export type Conversation = z.infer<typeof conversationSchema>;
 export type ConversationMessage = z.infer<typeof conversationMessageSchema>;
 export type ConversationListResponse = z.infer<typeof conversationListResponseSchema>;
 export type EditProposal = z.infer<typeof editProposalSchema>;
+export type ToolActivity = z.infer<typeof toolActivitySchema>;

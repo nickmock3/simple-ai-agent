@@ -3,7 +3,12 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { resolveWorkspaceRoot } from "../workspace/workspacePaths";
-import { conversationSchema, type Conversation, type EditProposal } from "./conversationSchemas";
+import {
+  conversationSchema,
+  type Conversation,
+  type EditProposal,
+  type ToolActivity,
+} from "./conversationSchemas";
 import { applyEditProposal, createEditProposalForWorkspace, rejectEditProposal } from "./editProposalService";
 
 export type ConversationHistoryError = {
@@ -41,6 +46,11 @@ type ApplyEditProposalOptions = ConversationHistoryOptions & {
 type RejectEditProposalOptions = ConversationHistoryOptions & {
   conversationId: string;
   proposalId: string;
+};
+
+type UpdateToolActivitiesOptions = ConversationHistoryOptions & {
+  conversationId: string;
+  toolActivities: ToolActivity[];
 };
 
 export function defaultConversationDataRoot() {
@@ -103,6 +113,7 @@ export async function createConversation(
     id: randomUUID(),
     lastOpenedAt: createdAt,
     messages: [],
+    toolActivities: [],
     title: "新規会話",
     updatedAt: createdAt,
     workspaceId,
@@ -240,6 +251,24 @@ export async function rejectConversationEditProposal(
   const filePath = conversationFilePath(options.dataRoot, workspaceId, options.conversationId);
   const conversation = await readConversationFile(filePath);
   const updated = await updateProposal(conversation, options.proposalId, rejectEditProposal);
+
+  return writeConversationFile(options.dataRoot, updated);
+}
+
+export async function appendConversationToolActivities(
+  options: UpdateToolActivitiesOptions,
+): Promise<Conversation> {
+  const { workspaceId } = await conversationDirectory(options);
+  const filePath = conversationFilePath(options.dataRoot, workspaceId, options.conversationId);
+  const conversation = await readConversationFile(filePath);
+  if (options.toolActivities.length === 0) {
+    return conversation;
+  }
+  const updated: Conversation = {
+    ...conversation,
+    toolActivities: [...conversation.toolActivities, ...options.toolActivities],
+    updatedAt: nowIso(),
+  };
 
   return writeConversationFile(options.dataRoot, updated);
 }

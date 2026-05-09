@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { ModelMessage } from "ai";
 import { z } from "zod";
 import { mainAgentProfile } from "../ai-agent/agentProfiles";
@@ -9,12 +10,19 @@ import {
 import {
   appendConversationEditProposal,
   appendConversationMessage,
+  appendConversationToolActivities,
   createConversation,
   defaultConversationDataRoot,
   getConversation,
 } from "./conversationHistory";
-import { conversationSchema, editProposalSchema, type Conversation } from "./conversationSchemas";
+import {
+  conversationSchema,
+  editProposalSchema,
+  type Conversation,
+  type ToolActivity,
+} from "./conversationSchemas";
 import { createDeepSeekModelProvider, type ModelProvider } from "../ai-agent/modelProvider";
+import { summarizeToolActivity, updateToolActivityRecord } from "./toolActivity";
 
 const agentChatBodySchema = z.object({
   content: z.string().min(1),
@@ -69,6 +77,22 @@ function isEditProposalLike(value: unknown) {
     .safeParse(value);
 }
 
+function wantsNdjson(request: Request): boolean {
+  return request.headers.get("accept")?.includes("application/x-ndjson") ?? false;
+}
+
+function encodeNdjsonLine(value: unknown): Uint8Array {
+  return new TextEncoder().encode(`${JSON.stringify(value)}\n`);
+}
+
+function activityListFromMap(activityMap: Map<string, ToolActivity>): ToolActivity[] {
+  return Array.from(activityMap.values()).sort((left, right) => {
+    const leftTime = Date.parse(left.createdAt);
+    const rightTime = Date.parse(right.createdAt);
+    return leftTime - rightTime;
+  });
+}
+
 export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
   const dataRoot = options.dataRoot ?? defaultConversationDataRoot();
   const modelProvider = options.modelProvider ?? createDeepSeekModelProvider();
@@ -103,60 +127,134 @@ export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
         workspaceRoot: parsedBody.data.workspaceRoot,
       });
 
-      let assistantContent = "";
-      const editProposals: Array<z.infer<typeof editProposalSchema>> = [];
-      for await (const event of runAgentLoop({
-        messages: toModelMessages(withUserMessage),
-        modelProvider,
-        profile: mainAgentProfile,
-        workspaceRoot: parsedBody.data.workspaceRoot,
-      })) {
-        if (event.type === "text-delta") {
-          assistantContent += event.text;
-        }
-        if (
-          event.type === "tool-result" &&
-          (event.toolName === "Edit" || event.toolName === "Create")
-        ) {
-          const parsedProposal = isEditProposalLike(event.output);
-          if (parsedProposal.success) {
-            editProposals.push(editProposalSchema.parse({
-              ...parsedProposal.data,
-              createdAt: new Date().toISOString(),
-              id: crypto.randomUUID(),
-              status: "pending",
-              updatedAt: new Date().toISOString(),
-            }));
+      const ndjsonRequested = wantsNdjson(request);
+      const activityMap = new Map<string, ToolActivity>();
+
+      const runAndPersist = async (emit?: (event: unknown) => void) => {
+        let assistantContent = "";
+        const editProposals: Array<z.infer<typeof editProposalSchema>> = [];
+
+        for await (const event of runAgentLoop({
+          messages: toModelMessages(withUserMessage),
+          modelProvider,
+          profile: mainAgentProfile,
+          workspaceRoot: parsedBody.data.workspaceRoot,
+        })) {
+          if (event.type === "text-delta") {
+            assistantContent += event.text;
+            emit?.({ text: event.text, type: "text-delta" });
+            continue;
+          }
+
+          if (event.type === "tool-call" || event.type === "tool-result") {
+            const previousActivity = activityMap.get(event.toolCallId);
+            const summary = summarizeToolActivity(
+              event,
+              previousActivity
+                ? {
+                    detail: previousActivity.detail,
+                    label: previousActivity.label,
+                    status: previousActivity.status,
+                    toolCallId: previousActivity.toolCallId,
+                    toolName: previousActivity.toolName,
+                  }
+                : undefined,
+            );
+
+            if (summary) {
+              const nextActivity = updateToolActivityRecord(previousActivity, summary);
+              activityMap.set(event.toolCallId, nextActivity);
+              emit?.({
+                activity: summary,
+                type: "tool-activity",
+              });
+            }
+          }
+
+          if (
+            event.type === "tool-result" &&
+            (event.toolName === "Edit" || event.toolName === "Create")
+          ) {
+            const parsedProposal = isEditProposalLike(event.output);
+            if (parsedProposal.success) {
+              editProposals.push(
+                editProposalSchema.parse({
+                  ...parsedProposal.data,
+                  createdAt: new Date().toISOString(),
+                  id: randomUUID(),
+                  status: "pending",
+                  updatedAt: new Date().toISOString(),
+                }),
+              );
+            }
           }
         }
-      }
 
-      let updatedConversation = withUserMessage;
-      for (const proposal of editProposals) {
-        updatedConversation = await appendConversationEditProposal({
+        let updatedConversation = withUserMessage;
+        for (const proposal of editProposals) {
+          updatedConversation = await appendConversationEditProposal({
+            conversationId: updatedConversation.id,
+            dataRoot,
+            diff: proposal.diff,
+            newText: proposal.newText,
+            oldText: proposal.oldText,
+            operation: proposal.operation,
+            path: proposal.path,
+            title: proposal.title,
+            workspaceRoot: parsedBody.data.workspaceRoot,
+          });
+        }
+
+        if (assistantContent.trim()) {
+          updatedConversation = await appendConversationMessage({
+            content: assistantContent,
+            conversationId: updatedConversation.id,
+            dataRoot,
+            role: "assistant",
+            workspaceRoot: parsedBody.data.workspaceRoot,
+          });
+        }
+
+        updatedConversation = await appendConversationToolActivities({
           conversationId: updatedConversation.id,
           dataRoot,
-          diff: proposal.diff,
-          newText: proposal.newText,
-          oldText: proposal.oldText,
-          operation: proposal.operation,
-          path: proposal.path,
-          title: proposal.title,
+          toolActivities: activityListFromMap(activityMap),
           workspaceRoot: parsedBody.data.workspaceRoot,
+        });
+
+        const parsedConversation = conversationSchema.parse(updatedConversation);
+        emit?.({ conversation: parsedConversation, type: "conversation" });
+        return parsedConversation;
+      };
+
+      if (ndjsonRequested) {
+        const stream = new ReadableStream({
+          async start(controller) {
+            try {
+              await runAndPersist((event) => {
+                controller.enqueue(encodeNdjsonLine(event));
+              });
+              controller.close();
+            } catch (error) {
+              controller.enqueue(
+                encodeNdjsonLine({
+                  message: errorMessage(error, "Chat message failed"),
+                  type: "error",
+                }),
+              );
+              controller.close();
+            }
+          },
+        });
+
+        return new Response(stream, {
+          headers: { "content-type": "application/x-ndjson; charset=utf-8" },
+          status: 200,
         });
       }
 
-      if (assistantContent.trim()) {
-        updatedConversation = await appendConversationMessage({
-          content: assistantContent,
-          conversationId: updatedConversation.id,
-          dataRoot,
-          role: "assistant",
-          workspaceRoot: parsedBody.data.workspaceRoot,
-        });
-      }
-
-      return jsonResponse({ conversation: conversationSchema.parse(updatedConversation) }, 200);
+      const conversation = await runAndPersist();
+      return jsonResponse({ conversation }, 200);
     } catch (error) {
       return jsonResponse({ message: errorMessage(error, "Chat message failed") }, 400);
     }

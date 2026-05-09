@@ -523,6 +523,63 @@ button {
   min-height: 0;
 }
 
+.tool-activity-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.tool-activity {
+  border: 1px solid #e1e6ee;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #111827;
+  line-height: 1.55;
+  padding: 12px 14px;
+}
+
+.tool-activity-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tool-activity-heading h3 {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.tool-activity p {
+  margin: 8px 0 0;
+  color: #526074;
+  font-size: 0.86rem;
+}
+
+.tool-activity-status {
+  border-radius: 999px;
+  background: #eef2f7;
+  color: #46556d;
+  font-size: 0.7rem;
+  font-weight: 760;
+  padding: 4px 8px;
+}
+
+.tool-activity-status.is-running {
+  background: #eef7f1;
+  color: #1f6f46;
+}
+
+.tool-activity-status.is-completed {
+  background: #e7f5ef;
+  color: #116b49;
+}
+
+.tool-activity-status.is-failed {
+  background: #fff0ef;
+  color: #8a2f24;
+}
+
 .assistant-message,
 .user-message,
 .system-message,

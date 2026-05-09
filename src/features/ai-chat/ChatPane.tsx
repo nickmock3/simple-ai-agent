@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   conversationListResponseSchema,
+  conversationSchema,
   type Conversation,
 } from "./conversationSchemas";
+import type { ToolActivitySummary } from "./toolActivity";
 
 type ChatPaneProps = {
   dirtyPaths?: string[];
@@ -36,6 +38,10 @@ async function sendChatMessage(
   workspaceRoot: string,
   conversationId: string | undefined,
   content: string,
+  options?: {
+    onTextDelta?: (text: string) => void;
+    onToolActivity?: (activity: ToolActivitySummary) => void;
+  },
 ): Promise<Conversation> {
   const response = await fetch("/api/chat/messages", {
     body: JSON.stringify({
@@ -43,14 +49,80 @@ async function sendChatMessage(
       conversationId,
       workspaceRoot,
     }),
-    headers: { "content-type": "application/json" },
+    headers: { accept: "application/x-ndjson", "content-type": "application/json" },
     method: "POST",
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     throw new Error(typeof body?.message === "string" ? body.message : "AI応答の生成に失敗しました。");
   }
-  return (await response.json()).conversation;
+
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.includes("application/x-ndjson") && response.body) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let conversation: Conversation | null = null;
+
+    const consumeLine = (line: string) => {
+      if (!line) {
+        return;
+      }
+
+      const parsed = JSON.parse(line) as
+        | { activity: ToolActivitySummary; type: "tool-activity" }
+        | { conversation: Conversation; type: "conversation" }
+        | { message?: string; text?: string; type: "error" | "text-delta" };
+
+      if (parsed.type === "tool-activity") {
+        options?.onToolActivity?.(parsed.activity);
+        return;
+      }
+
+      if (parsed.type === "text-delta") {
+        if (typeof parsed.text === "string") {
+          options?.onTextDelta?.(parsed.text);
+        }
+        return;
+      }
+
+      if (parsed.type === "conversation") {
+        conversation = conversationSchema.parse(parsed.conversation);
+        return;
+      }
+
+      throw new Error(typeof parsed.message === "string" ? parsed.message : "AI応答の生成に失敗しました。");
+    };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+
+      let newlineIndex = buffer.indexOf("\n");
+      while (newlineIndex >= 0) {
+        const line = buffer.slice(0, newlineIndex).trim();
+        buffer = buffer.slice(newlineIndex + 1);
+        consumeLine(line);
+        newlineIndex = buffer.indexOf("\n");
+      }
+
+      if (done) {
+        const remainder = buffer.trim();
+        if (remainder) {
+          consumeLine(remainder);
+        }
+        break;
+      }
+    }
+
+    if (!conversation) {
+      throw new Error("AI応答の生成に失敗しました。");
+    }
+
+    return conversation;
+  }
+
+  return conversationSchema.parse((await response.json()).conversation);
 }
 
 async function touchConversation(workspaceRoot: string, conversationId: string) {
@@ -75,11 +147,13 @@ export function ChatPane({
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [streamToolActivities, setStreamToolActivities] = useState<ToolActivitySummary[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     setActiveConversation(null);
     setConversations([]);
+    setStreamToolActivities([]);
     setError(null);
 
     if (!workspaceRoot) {
@@ -131,6 +205,7 @@ export function ChatPane({
       return;
     }
     setError(null);
+    setStreamToolActivities([]);
     const conversation = await createNewConversation(workspaceRoot);
     setActiveConversation(conversation);
     setConversations((current) => [conversation, ...current]);
@@ -146,15 +221,31 @@ export function ChatPane({
     setIsLoading(true);
     const content = draft.trim();
     setDraft("");
+    setStreamToolActivities([]);
     try {
-      const updated = await sendChatMessage(workspaceRoot, activeConversation?.id, content);
+      const updated = await sendChatMessage(workspaceRoot, activeConversation?.id, content, {
+        onToolActivity: (activity) => {
+          setStreamToolActivities((current) => {
+            const index = current.findIndex((item) => item.toolCallId === activity.toolCallId);
+            if (index === -1) {
+              return [...current, activity];
+            }
+
+            const next = [...current];
+            next[index] = activity;
+            return next;
+          });
+        },
+      });
       setActiveConversation(updated);
       setConversations((current) => [
         updated,
         ...current.filter((item) => item.id !== updated.id),
       ]);
+      setStreamToolActivities([]);
     } catch (nextError) {
       setDraft(content);
+      setStreamToolActivities([]);
       setError(nextError instanceof Error ? nextError.message : "AI応答の生成に失敗しました。");
     } finally {
       setIsLoading(false);
@@ -209,6 +300,10 @@ export function ChatPane({
   }
 
   const dirtyPathSet = new Set(dirtyPaths);
+  const visibleToolActivities = [...(activeConversation?.toolActivities ?? []), ...streamToolActivities];
+  function toolActivityKey(activity: ToolActivitySummary | Conversation["toolActivities"][number]) {
+    return "id" in activity ? activity.id : activity.toolCallId;
+  }
 
   return (
     <aside className="pane chat-pane" aria-label="AIチャット">
@@ -226,6 +321,7 @@ export function ChatPane({
           onChange={(event) => {
             const conversation =
               conversations.find((item) => item.id === event.target.value) ?? null;
+            setStreamToolActivities([]);
             setActiveConversation(conversation);
             if (workspaceRoot && conversation) {
               void touchConversation(workspaceRoot, conversation.id);
@@ -269,6 +365,21 @@ export function ChatPane({
             </article>
           )}
         </div>
+        {visibleToolActivities.length ? (
+          <div className="tool-activity-list" aria-label="ツールの進行状況">
+            {visibleToolActivities.map((activity) => (
+              <article className="tool-activity" key={toolActivityKey(activity)}>
+                <div className="tool-activity-heading">
+                  <h3>{activity.label}</h3>
+                  <span className={`tool-activity-status is-${activity.status}`}>
+                    {activity.status}
+                  </span>
+                </div>
+                {activity.detail ? <p>{activity.detail}</p> : null}
+              </article>
+            ))}
+          </div>
+        ) : null}
         {activeConversation?.editProposals.length ? (
           <div className="edit-proposal-list" aria-label="編集案">
             {activeConversation.editProposals.map((proposal) => {

@@ -137,9 +137,105 @@ describe("ChatPane", () => {
         conversationId: undefined,
         workspaceRoot: "/tmp/workspace",
       }),
-      headers: { "content-type": "application/json" },
+      headers: { accept: "application/x-ndjson", "content-type": "application/json" },
       method: "POST",
     });
+  });
+
+  it("renders streamed tool activity while the agent is still responding", async () => {
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(
+          new TextEncoder().encode(
+            `${JSON.stringify({
+              activity: {
+                detail: "実行中",
+                label: "Grep runAgentLoop",
+                status: "running",
+                toolCallId: "grep-1",
+                toolName: "Grep",
+              },
+              type: "tool-activity",
+            })}\n`,
+          ),
+        );
+        controller.enqueue(
+          new TextEncoder().encode(
+            `${JSON.stringify({
+              activity: {
+                detail: "3件",
+                label: "Grep runAgentLoop",
+                status: "completed",
+                toolCallId: "grep-1",
+                toolName: "Grep",
+              },
+              type: "tool-activity",
+            })}\n${JSON.stringify({
+              conversation: {
+                createdAt: "2026-05-09T00:00:00.000Z",
+                editProposals: [],
+                id: "conv-4",
+                lastOpenedAt: "2026-05-09T00:00:00.000Z",
+                messages: [
+                  {
+                    content: "検索して",
+                    createdAt: "2026-05-09T00:01:00.000Z",
+                    id: "msg-1",
+                    role: "user",
+                  },
+                  {
+                    content: "検索しました。",
+                    createdAt: "2026-05-09T00:01:01.000Z",
+                    id: "msg-2",
+                    role: "assistant",
+                  },
+                ],
+                title: "検索して",
+                toolActivities: [
+                  {
+                    createdAt: "2026-05-09T00:01:00.000Z",
+                    detail: "3件",
+                    id: "activity-1",
+                    label: "Grep runAgentLoop",
+                    status: "completed",
+                    toolCallId: "grep-1",
+                    toolName: "Grep",
+                  },
+                ],
+                updatedAt: "2026-05-09T00:01:01.000Z",
+                workspaceId: "workspace",
+              },
+              type: "conversation",
+            })}\n`,
+          ),
+        );
+        controller.close();
+      },
+    });
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ activeConversation: null, conversations: [], errors: [] }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(stream, {
+          headers: { "content-type": "application/x-ndjson" },
+          status: 200,
+        }),
+      );
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    fireEvent.change(await screen.findByPlaceholderText("ワークスペースについて質問"), {
+      target: { value: "検索して" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+
+    expect(await screen.findByText("Grep runAgentLoop")).toBeInTheDocument();
+    expect(await screen.findByText("検索しました。")).toBeInTheDocument();
+    expect(screen.getByText("completed")).toBeInTheDocument();
   });
 
   it("shows pending edit proposal diffs and sends apply requests one proposal at a time", async () => {

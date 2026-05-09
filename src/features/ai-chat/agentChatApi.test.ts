@@ -168,4 +168,75 @@ describe("agent chat API", () => {
       rmSync(workspaceRoot, { force: true, recursive: true });
     }
   });
+
+  it("streams tool activity events before the final conversation when NDJSON is requested", async () => {
+    const dataRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-chat-api-"));
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-workspace-"));
+    const conversation = await createConversation({ dataRoot, workspaceRoot });
+    const runAgentLoop = vi.fn(async function* () {
+      yield {
+        input: { path: "README.md" },
+        toolCallId: "call-1",
+        toolName: "Read",
+        type: "tool-call" as const,
+      };
+      yield {
+        output: { content: "raw file content that should not be streamed", path: "README.md" },
+        toolCallId: "call-1",
+        toolName: "Read",
+        type: "tool-result" as const,
+      };
+      yield { text: "読みました。", type: "text-delta" as const };
+    });
+    const handler = createAgentChatApiHandler({
+      dataRoot,
+      modelProvider: { getLanguageModel: vi.fn() },
+      runAgentLoop,
+    });
+
+    try {
+      const response = await handler(
+        request(new URL("http://localhost/api/chat/messages"), {
+          body: JSON.stringify({
+            content: "READMEを見て",
+            conversationId: conversation.id,
+            workspaceRoot,
+          }),
+          headers: {
+            accept: "application/x-ndjson",
+            "content-type": "application/json",
+          },
+          method: "POST",
+        }),
+      );
+      const text = await response.text();
+      const events = text.trim().split("\n").map((line) => JSON.parse(line));
+
+      expect(response.headers.get("content-type")).toContain("application/x-ndjson");
+      expect(events).toEqual([
+        {
+          activity: expect.objectContaining({
+            label: "Read README.md",
+            status: "running",
+            toolCallId: "call-1",
+            toolName: "Read",
+          }),
+          type: "tool-activity",
+        },
+        {
+          activity: expect.objectContaining({
+            label: "Read README.md",
+            status: "completed",
+          }),
+          type: "tool-activity",
+        },
+        { text: "読みました。", type: "text-delta" },
+        { conversation: expect.objectContaining({ id: conversation.id }), type: "conversation" },
+      ]);
+      expect(text).not.toContain("raw file content");
+    } finally {
+      rmSync(dataRoot, { force: true, recursive: true });
+      rmSync(workspaceRoot, { force: true, recursive: true });
+    }
+  });
 });
