@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { tool } from "ai";
+import { stepCountIs, tool } from "ai";
 import { z } from "zod";
 import { mainAgentProfile } from "./agentProfiles";
 import { runAgentLoop } from "./runAgentLoop";
@@ -66,6 +66,54 @@ describe("runAgentLoop", () => {
       },
       { finishReason: "stop", totalUsage: { totalTokens: 4 }, type: "finish" },
     ]);
+  });
+
+  it("uses the profile stop condition so tool calls can continue into later model steps", async () => {
+    const stopWhen = stepCountIs(8);
+    const streamText = vi.fn().mockReturnValue({
+      fullStream: (async function* () {
+        yield { finishReason: "tool-calls", totalUsage: { totalTokens: 8 }, type: "finish" };
+      })(),
+    });
+
+    for await (const _event of runAgentLoop({
+      messages: [{ content: "Save a memo", role: "user" }],
+      modelProvider: { getLanguageModel: vi.fn().mockReturnValue({}) },
+      profile: {
+        ...mainAgentProfile,
+        stopWhen,
+      },
+      streamText,
+      workspaceRoot: "/tmp/workspace",
+    })) {
+      // drain stream
+    }
+
+    expect(streamText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stopWhen,
+      }),
+    );
+  });
+
+  it("configures the main agent with an explicit multi-step stop condition", async () => {
+    const streamText = vi.fn().mockReturnValue({
+      fullStream: (async function* () {
+        yield { finishReason: "stop", totalUsage: { totalTokens: 1 }, type: "finish" };
+      })(),
+    });
+
+    for await (const _event of runAgentLoop({
+      messages: [{ content: "Save a memo", role: "user" }],
+      modelProvider: { getLanguageModel: vi.fn().mockReturnValue({}) },
+      profile: mainAgentProfile,
+      streamText,
+      workspaceRoot: "/tmp/workspace",
+    })) {
+      // drain stream
+    }
+
+    expect(streamText.mock.calls[0]?.[0]?.stopWhen).toBeDefined();
   });
 
   it("loads workspace AGENTS.md and appends it after fixed and profile system rules", async () => {

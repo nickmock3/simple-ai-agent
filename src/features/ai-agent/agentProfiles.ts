@@ -1,4 +1,4 @@
-import type { StopCondition } from "ai";
+import { stepCountIs, type StopCondition } from "ai";
 
 export type CoreAgentToolName =
   | "Read"
@@ -28,6 +28,7 @@ export const mainAgentProfile: AgentProfile = {
   maxOutputTokens: 4096,
   model: "deepseek-v4-pro",
   name: "Main Agent",
+  stopWhen: stepCountIs(8),
   systemPrompt: [
     "You are an AI assistant for a local workspace text editor.",
     "Use tools to inspect files before answering implementation questions.",
