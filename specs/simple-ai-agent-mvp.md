@@ -216,9 +216,73 @@ Grep(query: string, options?: GrepOptions)
 Search(query: string)
 ```
 
+これらはアプリ組み込みのコアツールとして扱う。コアツールはMVPの基本機能であり、外部プラグインによって上書きまたは置き換えられてはならない。
+
 ツールの入力・出力スキーマはZodで定義する。
 
 実装ではVercel AI SDKの`tool`ヘルパーを使い、各ツールの`inputSchema`にZodスキーマを渡す。ツール本体のローカルファイル操作は既存のサービス層へ委譲し、AI SDKの`execute`内にファイルシステム処理を直接書き込みすぎない。
+
+### AgentToolPlugin
+
+将来、組み込みコアツールとは別に、信頼済みローカルコードとしてAIツールを追加できるようにする。
+
+このプラグイン種別は`AgentToolPlugin`と呼び、最初に対応する`kind`は`"agent-tool"`のみとする。将来、別種のプラグインとしてエージェントプロファイルやスキルを追加する可能性があるため、汎用の`Plugin`ではなくツール追加専用の名前を使う。
+
+最小の型イメージ:
+
+```ts
+import type { ToolSet } from "ai";
+
+type AgentToolPlugin = {
+  kind: "agent-tool";
+  id: string;
+  displayName: string;
+  createTools(context: AgentToolPluginContext): ToolSet;
+};
+```
+
+`AgentToolPlugin`のルール:
+
+- プラグインはAI SDKの`ToolSet`を返す。
+- プラグインが提供する各ツールは、AI SDKの`tool({ description, inputSchema, execute })`形式で定義する。
+- ツールの使い方、実行条件、読み取り専用か変更案を作るかなどの説明は、原則として各ツールの`description`に書く。
+- プラグイン単位のsystem prompt追加はMVPでは必須にしない。
+- プラグインツール名がコアツール名と衝突する場合はエラーにする。
+- 複数プラグイン間でツール名が衝突する場合もエラーにする。
+- プラグインは信頼済みローカルコードとして扱う。任意コード実行を完全に隔離する仕組みはMVP範囲外とする。
+- ただし、プラグインがワークスペース操作を行う場合は、可能な限り既存の安全なサービス層を使う。
+- コアの安全ルール、ワークスペース境界、AI編集承認制、APIキー秘匿は、プラグインによって緩和できない。
+
+`AgentToolPluginContext`には、プラグインに渡してよい実行コンテキストだけを含める。
+
+想定する内容:
+
+```ts
+type AgentToolPluginContext = {
+  workspaceRoot: string;
+  services: {
+    readWorkspaceFile: unknown;
+    globWorkspace: unknown;
+    grepWorkspace: unknown;
+    searchWorkspace: unknown;
+    createEditProposal: unknown;
+    createFileProposal: unknown;
+    createDirectoryProposal: unknown;
+  };
+};
+```
+
+実装では、`createAgentTools`が以下を合成する。
+
+```text
+createAgentTools
+  -> createCoreAgentTools
+  -> enabled AgentToolPlugin の createTools
+  -> ツール名衝突チェック
+  -> core tools と plugin tools をマージ
+```
+
+`AgentProfile.activeTools`は、コアツールだけでなく有効な`AgentToolPlugin`が提供するツール名も扱えるようにする。存在しないツール名が指定された場合は、黙って無視せず、開発時に原因が分かるエラーとして扱う。
 
 ### Read
 
