@@ -315,6 +315,132 @@ describe("ChatPane", () => {
     expect(screen.queryByLabelText("ツールの進行状況")).not.toBeInTheDocument();
   });
 
+  it("shows an accessible agent running indicator while waiting for the first stream event", async () => {
+    let finishStream: (() => void) | undefined;
+    const stream = new ReadableStream({
+      start(controller) {
+        finishStream = () => {
+          controller.enqueue(
+            new TextEncoder().encode(
+              `${JSON.stringify({
+                conversation: {
+                  createdAt: "2026-05-09T00:00:00.000Z",
+                  editProposals: [],
+                  id: "conv-running",
+                  lastOpenedAt: "2026-05-09T00:00:00.000Z",
+                  messages: [
+                    {
+                      content: "待機表示",
+                      createdAt: "2026-05-09T00:01:00.000Z",
+                      id: "msg-1",
+                      role: "user",
+                    },
+                    {
+                      content: "完了しました。",
+                      createdAt: "2026-05-09T00:01:01.000Z",
+                      id: "msg-2",
+                      role: "assistant",
+                    },
+                  ],
+                  title: "待機表示",
+                  toolActivities: [],
+                  updatedAt: "2026-05-09T00:01:01.000Z",
+                  workspaceId: "workspace",
+                },
+                type: "conversation",
+              })}\n`,
+            ),
+          );
+          controller.close();
+        };
+      },
+    });
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ activeConversation: null, conversations: [], errors: [] }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(stream, {
+          headers: { "content-type": "application/x-ndjson" },
+          status: 200,
+        }),
+      );
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    fireEvent.change(await screen.findByPlaceholderText("ワークスペースについて質問"), {
+      target: { value: "待機表示" },
+    });
+    const sendButton = screen.getByRole("button", { name: "送信" });
+    await waitFor(() => {
+      expect(sendButton).not.toBeDisabled();
+    });
+    fireEvent.click(sendButton);
+
+    const runningStatus = await screen.findByRole("status", { name: "AI応答生成中" });
+    expect(runningStatus).toHaveTextContent("AIが応答を生成中");
+    expect(runningStatus.querySelector("svg")).not.toBeNull();
+
+    finishStream?.();
+
+    expect(await screen.findByText("完了しました。")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole("status", { name: "AI応答生成中" })).not.toBeInTheDocument();
+    });
+  });
+
+  it("marks streamed tool running state with an icon and accessible status label", async () => {
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(
+          new TextEncoder().encode(
+            `${JSON.stringify({
+              activity: {
+                detail: "READMEを確認しています",
+                label: "Read README.md",
+                status: "running",
+                toolCallId: "read-1",
+                toolName: "Read",
+              },
+              type: "tool-activity",
+            })}\n`,
+          ),
+        );
+      },
+    });
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ activeConversation: null, conversations: [], errors: [] }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(stream, {
+          headers: { "content-type": "application/x-ndjson" },
+          status: 200,
+        }),
+      );
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    fireEvent.change(await screen.findByPlaceholderText("ワークスペースについて質問"), {
+      target: { value: "READMEを読んで" },
+    });
+    const sendButton = screen.getByRole("button", { name: "送信" });
+    await waitFor(() => {
+      expect(sendButton).not.toBeDisabled();
+    });
+    fireEvent.click(sendButton);
+
+    const toolStatus = await screen.findByLabelText("Read 実行中");
+    expect(toolStatus).toHaveTextContent("running");
+    expect(toolStatus.querySelector("svg")).not.toBeNull();
+  });
+
   it("renders persisted tool activity inside the assistant message it belongs to", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(

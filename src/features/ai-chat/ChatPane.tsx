@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
+import { FaCheckCircle, FaCircleNotch, FaExclamationTriangle } from "react-icons/fa";
 import {
   conversationListResponseSchema,
   conversationSchema,
@@ -14,6 +15,28 @@ type ChatPaneProps = {
   onAppliedEdit?: (proposal: AppliedEditProposal) => void;
   workspaceRoot: string | null;
 };
+
+type AgentRunState = "idle" | "running" | "failed";
+
+function toolActivityStatusLabel(status: ToolActivitySummary["status"]) {
+  if (status === "running") {
+    return "実行中";
+  }
+  if (status === "completed") {
+    return "完了";
+  }
+  return "失敗";
+}
+
+function toolActivityStatusIcon(status: ToolActivitySummary["status"]) {
+  if (status === "running") {
+    return <FaCircleNotch className="tool-activity-status-icon" aria-hidden="true" />;
+  }
+  if (status === "completed") {
+    return <FaCheckCircle className="tool-activity-status-icon" aria-hidden="true" />;
+  }
+  return <FaExclamationTriangle className="tool-activity-status-icon" aria-hidden="true" />;
+}
 
 async function fetchConversations(workspaceRoot: string) {
   const url = new URL("/api/conversations", window.location.origin);
@@ -149,6 +172,7 @@ export function ChatPane({
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [agentRunState, setAgentRunState] = useState<AgentRunState>("idle");
   const [isLoading, setIsLoading] = useState(false);
   const [streamAssistantContent, setStreamAssistantContent] = useState("");
   const [streamToolActivities, setStreamToolActivities] = useState<ToolActivitySummary[]>([]);
@@ -160,6 +184,7 @@ export function ChatPane({
     setStreamAssistantContent("");
     setStreamToolActivities([]);
     setError(null);
+    setAgentRunState("idle");
 
     if (!workspaceRoot) {
       return;
@@ -199,17 +224,24 @@ export function ChatPane({
     if (!workspaceRoot) {
       return "待機中";
     }
+    if (agentRunState === "running") {
+      return "実行中";
+    }
+    if (agentRunState === "failed") {
+      return "失敗";
+    }
     if (isLoading) {
       return "読み込み中";
     }
     return activeConversation ? "履歴あり" : "履歴なし";
-  }, [activeConversation, isLoading, workspaceRoot]);
+  }, [activeConversation, agentRunState, isLoading, workspaceRoot]);
 
   async function handleCreateConversation() {
     if (!workspaceRoot) {
       return;
     }
     setError(null);
+    setAgentRunState("idle");
     setStreamAssistantContent("");
     setStreamToolActivities([]);
     const conversation = await createNewConversation(workspaceRoot);
@@ -224,6 +256,7 @@ export function ChatPane({
     }
 
     setError(null);
+    setAgentRunState("running");
     setIsLoading(true);
     const content = draft.trim();
     setDraft("");
@@ -252,10 +285,12 @@ export function ChatPane({
         updated,
         ...current.filter((item) => item.id !== updated.id),
       ]);
+      setAgentRunState("idle");
       setStreamAssistantContent("");
       setStreamToolActivities([]);
     } catch (nextError) {
       setDraft(content);
+      setAgentRunState("failed");
       setStreamAssistantContent("");
       setStreamToolActivities([]);
       setError(nextError instanceof Error ? nextError.message : "AI応答の生成に失敗しました。");
@@ -374,7 +409,11 @@ export function ChatPane({
           <section className="tool-activity" key={toolActivityKey(activity)}>
             <div className="tool-activity-heading">
               <h3>{activity.label}</h3>
-              <span className={`tool-activity-status is-${activity.status}`}>
+              <span
+                aria-label={`${activity.toolName} ${toolActivityStatusLabel(activity.status)}`}
+                className={`tool-activity-status is-${activity.status}`}
+              >
+                {toolActivityStatusIcon(activity.status)}
                 {activity.status}
               </span>
             </div>
@@ -436,6 +475,7 @@ export function ChatPane({
   }
   const orphanEditProposals =
     activeConversation && lastAssistantMessageId() === undefined ? activeConversation.editProposals : [];
+  const shouldShowAgentRunningMessage = agentRunState === "running";
 
   return (
     <aside className="pane chat-pane" aria-label="AIチャット">
@@ -481,6 +521,7 @@ export function ChatPane({
       </div>
       {error ? (
         <p className="pane-error" role="alert">
+          <FaExclamationTriangle aria-hidden="true" />
           {error}
         </p>
       ) : null}
@@ -505,8 +546,12 @@ export function ChatPane({
               ワークスペースを開いた後、ファイル調査、ripgrep検索、編集案の作成をAIに依頼できます。
             </article>
           )}
-          {isLoading && (streamAssistantContent || streamToolActivities.length > 0) ? (
+          {shouldShowAgentRunningMessage ? (
             <article className="assistant-message is-generating" aria-live="polite">
+              <div className="agent-run-status" role="status" aria-label="AI応答生成中">
+                <FaCircleNotch className="agent-run-status-icon" aria-hidden="true" />
+                <span>AIが応答を生成中</span>
+              </div>
               {streamAssistantContent ? <div>{streamAssistantContent}</div> : null}
               {renderToolActivities(streamToolActivities)}
             </article>
