@@ -1,3 +1,4 @@
+import { createDeepSeek, type DeepSeekProvider, type DeepSeekProviderSettings } from "@ai-sdk/deepseek";
 import { createOpenAI, type OpenAIProvider, type OpenAIProviderSettings } from "@ai-sdk/openai";
 import type { LanguageModel } from "ai";
 
@@ -11,44 +12,13 @@ type CreateOpenAIModelProviderOptions = {
 };
 
 type CreateDeepSeekModelProviderOptions = {
-  createOpenAIProvider?: (settings: OpenAIProviderSettings) => OpenAIProvider;
+  createDeepSeekProvider?: (settings: DeepSeekProviderSettings) => DeepSeekProvider;
   env?: Partial<
     Pick<NodeJS.ProcessEnv, "DEEPSEEK_API_KEY" | "SIMPLE_AI_AGENT_DEEPSEEK_BASE_URL">
   >;
-  fetch?: typeof globalThis.fetch;
 };
 
 const defaultDeepSeekBaseURL = "https://api.deepseek.com";
-
-function isChatCompletionsRequest(input: Parameters<typeof fetch>[0]): boolean {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-  return url.endsWith("/chat/completions");
-}
-
-async function bodyWithDisabledThinking(body: BodyInit | null | undefined): Promise<BodyInit | null | undefined> {
-  if (typeof body !== "string") {
-    return body;
-  }
-
-  const parsedBody = JSON.parse(body) as Record<string, unknown>;
-  if (!Object.prototype.hasOwnProperty.call(parsedBody, "thinking")) {
-    parsedBody.thinking = { type: "disabled" };
-  }
-  return JSON.stringify(parsedBody);
-}
-
-function createDeepSeekFetch(baseFetch: typeof globalThis.fetch): typeof globalThis.fetch {
-  return async (input, init) => {
-    if (!isChatCompletionsRequest(input)) {
-      return baseFetch(input, init);
-    }
-
-    return baseFetch(input, {
-      ...init,
-      body: await bodyWithDisabledThinking(init?.body),
-    });
-  };
-}
 
 export function createOpenAIModelProvider(
   options: CreateOpenAIModelProviderOptions = {},
@@ -72,8 +42,7 @@ export function createDeepSeekModelProvider(
   options: CreateDeepSeekModelProviderOptions = {},
 ): ModelProvider {
   const env = options.env ?? process.env;
-  const createOpenAIProvider = options.createOpenAIProvider ?? createOpenAI;
-  const deepSeekFetch = createDeepSeekFetch(options.fetch ?? fetch);
+  const createDeepSeekProvider = options.createDeepSeekProvider ?? createDeepSeek;
 
   return {
     getLanguageModel(modelId) {
@@ -82,12 +51,10 @@ export function createDeepSeekModelProvider(
         throw new Error("DEEPSEEK_API_KEY is required to create a DeepSeek language model");
       }
 
-      return createOpenAIProvider({
+      return createDeepSeekProvider({
         apiKey,
         baseURL: env.SIMPLE_AI_AGENT_DEEPSEEK_BASE_URL ?? defaultDeepSeekBaseURL,
-        fetch: deepSeekFetch,
-        name: "deepseek",
-      }).chat(modelId as never);
+      }).chat(modelId);
     },
   };
 }

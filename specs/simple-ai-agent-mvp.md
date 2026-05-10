@@ -46,7 +46,7 @@
 - ブラウザ/e2eテスト: Playwright
 - 検索バックエンド: ローカル`ripgrep`
 - AI SDK: Vercel AI SDK
-- AIプロバイダー: Vercel AI SDKのプロバイダー抽象越しのDeepSeek OpenAI互換API
+- AIプロバイダー: Vercel AI SDKの`@ai-sdk/deepseek`
 
 ## ワークスペース選択
 
@@ -116,7 +116,7 @@ AIエージェントはサーバー上で実行する。クライアントへAPI
 
 AI呼び出し、ストリーミング、ツール呼び出しはVercel AI SDKを使って実装する。
 
-最初の実装では`@ai-sdk/openai`をOpenAI互換クライアントとして使い、DeepSeek APIを呼び出す。ただしアプリケーションコードは特定プロバイダー固有の型や初期化処理へ直接依存しすぎないよう、モデル生成を小さなプロバイダー境界に閉じ込める。
+最初の実装では`@ai-sdk/deepseek`を使い、DeepSeek APIを呼び出す。ただしアプリケーションコードは特定プロバイダー固有の型や初期化処理へ直接依存しすぎないよう、モデル生成を小さなプロバイダー境界に閉じ込める。
 
 プロバイダー境界の例:
 
@@ -135,7 +135,7 @@ export type ModelProvider = {
 - ツール定義は`tool({ description, inputSchema, execute })`形式にする。
 - 複数ステップのツール実行が必要な場合は、AI SDKの`stopWhen`やステップ制御を使う。
 - UIに送るイベントは`streamText`の`fullStream`から、テキスト差分、ツール呼び出し、ツール結果、完了情報をアプリ用イベントへ変換する。
-- DeepSeek/OpenAI互換API固有の設定は`@ai-sdk/openai`初期化とモデル設定に閉じ込める。
+- DeepSeek固有の設定は`@ai-sdk/deepseek`初期化とモデル設定に閉じ込める。
 
 ### ワークスペース指示ファイル
 
