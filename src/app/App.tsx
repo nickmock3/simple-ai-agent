@@ -17,9 +17,8 @@ export function App() {
 
   const handleAppliedEdit = useCallback(
     (proposal: AppliedEditProposal) => {
-      if (proposal.operation === "createDirectory") {
+      if (proposal.operation === "create" || proposal.operation === "createDirectory") {
         setFileTreeRefreshKey((current) => current + 1);
-        return;
       }
 
       if (proposal.path === selectedPath) {
