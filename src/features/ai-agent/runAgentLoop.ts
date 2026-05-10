@@ -1,5 +1,10 @@
 import { streamText as defaultStreamText, type ModelMessage, type ToolSet } from "ai";
-import { createAgentTools, type CreateAgentToolsOptions } from "./agentTools";
+import {
+  createAgentTools,
+  type AgentToolPlugin,
+  type AgentToolServices,
+  type CreateAgentToolsOptions,
+} from "./agentTools";
 import type { AgentProfile } from "./agentProfiles";
 import type { ModelProvider } from "./modelProvider";
 import {
@@ -35,9 +40,10 @@ export type RunAgentLoopOptions = {
   ) => Promise<WorkspaceInstructions>;
   messages: ModelMessage[];
   modelProvider: ModelProvider;
+  plugins?: AgentToolPlugin[];
   profile: AgentProfile;
   streamText?: StreamTextFunction;
-  toolServices?: Omit<CreateAgentToolsOptions, "workspaceRoot">;
+  toolServices?: AgentToolServices;
   workspaceRoot: string;
 };
 
@@ -91,6 +97,15 @@ function mapStreamPart(part: unknown): AgentLoopEvent | null {
   return null;
 }
 
+function validateActiveTools(profile: AgentProfile, tools: ToolSet): void {
+  const unknownToolNames = profile.activeTools.filter(
+    (toolName) => !Object.prototype.hasOwnProperty.call(tools, toolName),
+  );
+  if (unknownToolNames.length > 0) {
+    throw new Error(`Agent profile "${profile.id}" references unknown tools: ${unknownToolNames.join(", ")}`);
+  }
+}
+
 export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerator<AgentLoopEvent> {
   const streamText = options.streamText ?? (defaultStreamText as unknown as StreamTextFunction);
   const createTools = options.createTools ?? createAgentTools;
@@ -101,8 +116,10 @@ export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerato
   });
   const tools = createTools({
     ...options.toolServices,
+    plugins: options.plugins,
     workspaceRoot: options.workspaceRoot,
   });
+  validateActiveTools(options.profile, tools);
   const result = streamText({
     activeTools: options.profile.activeTools,
     maxOutputTokens: options.profile.maxOutputTokens,

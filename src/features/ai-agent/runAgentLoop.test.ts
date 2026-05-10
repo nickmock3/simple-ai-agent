@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { tool } from "ai";
+import { z } from "zod";
 import { mainAgentProfile } from "./agentProfiles";
 import { runAgentLoop } from "./runAgentLoop";
 
@@ -102,5 +104,69 @@ describe("runAgentLoop", () => {
     expect(system.indexOf(mainAgentProfile.systemPrompt)).toBeLessThan(
       system.indexOf("Use workspace conventions."),
     );
+  });
+
+  it("passes AgentToolPlugin tools through to streamText and allows plugin activeTools", async () => {
+    const streamText = vi.fn().mockReturnValue({
+      fullStream: (async function* () {
+        yield { finishReason: "stop", totalUsage: { totalTokens: 1 }, type: "finish" };
+      })(),
+    });
+
+    for await (const _event of runAgentLoop({
+      messages: [{ content: "Use plugin", role: "user" }],
+      modelProvider: { getLanguageModel: vi.fn().mockReturnValue({}) },
+      plugins: [
+        {
+          createTools: () => ({
+            EchoWorkspace: tool({
+              description: "Return the active workspace root.",
+              inputSchema: z.object({}),
+              execute: () => ({}),
+            }),
+          }),
+          displayName: "Echo workspace",
+          id: "echo-workspace",
+          kind: "agent-tool",
+        },
+      ],
+      profile: {
+        ...mainAgentProfile,
+        activeTools: ["Read", "EchoWorkspace"],
+      },
+      streamText,
+      workspaceRoot: "/tmp/workspace",
+    })) {
+      // drain stream
+    }
+
+    expect(streamText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        activeTools: ["Read", "EchoWorkspace"],
+        tools: expect.objectContaining({
+          EchoWorkspace: expect.any(Object),
+          Read: expect.any(Object),
+        }),
+      }),
+    );
+  });
+
+  it("throws when activeTools includes a tool that does not exist", async () => {
+    const drainLoop = async () => {
+      for await (const _event of runAgentLoop({
+        messages: [{ content: "Use missing tool", role: "user" }],
+        modelProvider: { getLanguageModel: vi.fn().mockReturnValue({}) },
+        profile: {
+          ...mainAgentProfile,
+          activeTools: ["Read", "MissingTool"],
+        },
+        streamText: vi.fn(),
+        workspaceRoot: "/tmp/workspace",
+      })) {
+        // drain stream
+      }
+    };
+
+    await expect(drainLoop()).rejects.toThrow(/MissingTool/);
   });
 });

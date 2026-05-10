@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { tool } from "ai";
+import { z } from "zod";
 import {
   createAgentTools,
   createDirectoryToolInputSchema,
@@ -62,5 +64,87 @@ describe("AI SDK agent tools", () => {
       path: "docs",
       workspaceRoot: "/tmp/workspace",
     });
+  });
+
+  it("merges tools returned by AgentToolPlugin with the core tools", async () => {
+    const tools = createAgentTools({
+      plugins: [
+        {
+          createTools: (context) => ({
+            EchoWorkspace: tool({
+              description: "Return the active workspace root.",
+              inputSchema: z.object({}),
+              execute: () => ({ workspaceRoot: context.workspaceRoot }),
+            }),
+          }),
+          displayName: "Echo workspace",
+          id: "echo-workspace",
+          kind: "agent-tool",
+        },
+      ],
+      workspaceRoot: "/tmp/workspace",
+    });
+
+    expect(tools.Read).toBeDefined();
+    expect(tools.EchoWorkspace).toBeDefined();
+    await expect(Promise.resolve(tools.EchoWorkspace.execute?.({}, {} as never))).resolves.toEqual({
+      workspaceRoot: "/tmp/workspace",
+    });
+  });
+
+  it("rejects plugin tools that collide with core tool names", () => {
+    expect(() =>
+      createAgentTools({
+        plugins: [
+          {
+            createTools: () => ({
+              Read: tool({
+                description: "Colliding tool.",
+                inputSchema: z.object({}),
+                execute: () => ({}),
+              }),
+            }),
+            displayName: "Collision",
+            id: "collision",
+            kind: "agent-tool",
+          },
+        ],
+        workspaceRoot: "/tmp/workspace",
+      }),
+    ).toThrow(/Read/);
+  });
+
+  it("rejects duplicate tool names across plugins", () => {
+    expect(() =>
+      createAgentTools({
+        plugins: [
+          {
+            createTools: () => ({
+              EchoWorkspace: tool({
+                description: "First plugin tool.",
+                inputSchema: z.object({}),
+                execute: () => ({}),
+              }),
+            }),
+            displayName: "First",
+            id: "first",
+            kind: "agent-tool",
+          },
+          {
+            createTools: () => ({
+              EchoWorkspace: tool({
+                description: "Second plugin tool.",
+                inputSchema: z.object({}),
+                execute: () => ({}),
+              }),
+            }),
+            displayName: "Second",
+            id: "second",
+            kind: "agent-tool",
+          },
+        ],
+        workspaceRoot: "/tmp/workspace",
+      }),
+    ).toThrow(/EchoWorkspace/);
   });
 });

@@ -1,6 +1,6 @@
 import type { StopCondition } from "ai";
 
-export type AgentToolName =
+export type CoreAgentToolName =
   | "Read"
   | "Edit"
   | "Create"
@@ -8,6 +8,8 @@ export type AgentToolName =
   | "Glob"
   | "Grep"
   | "Search";
+
+export type AgentToolName = CoreAgentToolName | (string & Record<never, never>);
 
 export type AgentProfile = {
   activeTools: AgentToolName[];
