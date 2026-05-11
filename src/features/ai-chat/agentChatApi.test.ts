@@ -59,6 +59,101 @@ describe("agent chat API", () => {
     }
   });
 
+  it("accepts a server-validated model selection and passes the selected provider/model to the agent loop", async () => {
+    const dataRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-chat-api-"));
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-workspace-"));
+    const conversation = await createConversation({ dataRoot, workspaceRoot });
+    const modelProvider = { getLanguageModel: vi.fn() };
+    const runAgentLoop = vi.fn(async function* () {
+      yield { text: "ok", type: "text-delta" as const };
+    });
+    const handler = createAgentChatApiHandler({
+      dataRoot,
+      llmProviderPlugins: [
+        {
+          createModel: vi.fn(() => ({})) as never,
+          displayName: "OpenAI",
+          envKey: "OPENAI_API_KEY",
+          id: "openai",
+          kind: "llm-provider",
+          models: [{ displayName: "GPT 5.4 Mini", id: "gpt-5.4-mini", supportsTools: true }],
+        },
+      ],
+      modelProviderFactory: vi.fn(() => modelProvider),
+      runAgentLoop,
+    });
+
+    try {
+      const response = await handler(
+        request(new URL("http://localhost/api/chat/messages"), {
+          body: JSON.stringify({
+            content: "READMEを見て",
+            conversationId: conversation.id,
+            modelSelection: { modelId: "gpt-5.4-mini", providerId: "openai" },
+            workspaceRoot,
+          }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        }),
+      );
+
+      expect(response.status).toBe(200);
+      expect(runAgentLoop).toHaveBeenCalledWith(
+        expect.objectContaining({
+          modelProvider,
+          profile: expect.objectContaining({ model: "gpt-5.4-mini" }),
+        }),
+      );
+    } finally {
+      rmSync(dataRoot, { force: true, recursive: true });
+      rmSync(workspaceRoot, { force: true, recursive: true });
+    }
+  });
+
+  it("rejects unknown model selections before running the agent", async () => {
+    const dataRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-chat-api-"));
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-workspace-"));
+    const runAgentLoop = vi.fn(async function* () {
+      yield { text: "should not run", type: "text-delta" as const };
+    });
+    const handler = createAgentChatApiHandler({
+      dataRoot,
+      llmProviderPlugins: [
+        {
+          createModel: vi.fn(() => ({})) as never,
+          displayName: "DeepSeek",
+          envKey: "DEEPSEEK_API_KEY",
+          id: "deepseek",
+          kind: "llm-provider",
+          models: [{ displayName: "DeepSeek V4 Pro", id: "deepseek-v4-pro", supportsTools: true }],
+        },
+      ],
+      runAgentLoop,
+    });
+
+    try {
+      const response = await handler(
+        request(new URL("http://localhost/api/chat/messages"), {
+          body: JSON.stringify({
+            content: "READMEを見て",
+            modelSelection: { modelId: "not-a-model", providerId: "deepseek" },
+            workspaceRoot,
+          }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        }),
+      );
+      const body = await response.json();
+
+      expect(response.status).toBe(400);
+      expect(body.message).toMatch(/Unknown model/);
+      expect(runAgentLoop).not.toHaveBeenCalled();
+    } finally {
+      rmSync(dataRoot, { force: true, recursive: true });
+      rmSync(workspaceRoot, { force: true, recursive: true });
+    }
+  });
+
   it("persists Edit tool results as pending edit proposals", async () => {
     const dataRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-chat-api-"));
     const workspaceRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-workspace-"));

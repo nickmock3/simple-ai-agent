@@ -1,7 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { ModelMessage } from "ai";
 import { z } from "zod";
-import { mainAgentProfile } from "../ai-agent/agentProfiles";
+import { mainAgentProfile, type AgentProfile } from "../ai-agent/agentProfiles";
+import {
+  createLlmModelProvider,
+  defaultLlmProviderPlugins,
+  resolveChatModelSelection,
+  type LlmProviderPlugin,
+  type ModelProvider,
+  type ResolvedChatModelSelection,
+} from "../ai-agent/modelProvider";
 import {
   type AgentLoopEvent,
   runAgentLoop as defaultRunAgentLoop,
@@ -21,12 +29,17 @@ import {
   type Conversation,
   type ToolActivity,
 } from "./conversationSchemas";
-import { createDeepSeekModelProvider, type ModelProvider } from "../ai-agent/modelProvider";
 import { summarizeToolActivity, updateToolActivityRecord } from "./toolActivity";
 
 const agentChatBodySchema = z.object({
   content: z.string().min(1),
   conversationId: z.string().min(1).optional(),
+  modelSelection: z
+    .object({
+      modelId: z.string().min(1),
+      providerId: z.string().min(1),
+    })
+    .optional(),
   workspaceRoot: z.string().min(1),
 });
 
@@ -34,9 +47,13 @@ type RunAgentLoopFunction = (
   options: RunAgentLoopOptions,
 ) => AsyncGenerator<AgentLoopEvent> | AsyncIterable<AgentLoopEvent>;
 
+type ModelProviderFactory = (selection: ResolvedChatModelSelection) => ModelProvider;
+
 export type AgentChatApiOptions = {
   dataRoot?: string;
+  llmProviderPlugins?: LlmProviderPlugin[];
   modelProvider?: ModelProvider;
+  modelProviderFactory?: ModelProviderFactory;
   runAgentLoop?: RunAgentLoopFunction;
 };
 
@@ -89,19 +106,43 @@ function activityListFromMap(
   activityMap: Map<string, ToolActivity>,
   assistantMessageId: string,
 ): ToolActivity[] {
-  return Array.from(activityMap.values()).map((activity) => ({
-    ...activity,
-    assistantMessageId,
-  })).sort((left, right) => {
-    const leftTime = Date.parse(left.createdAt);
-    const rightTime = Date.parse(right.createdAt);
-    return leftTime - rightTime;
-  });
+  return Array.from(activityMap.values())
+    .map((activity) => ({
+      ...activity,
+      assistantMessageId,
+    }))
+    .sort((left, right) => {
+      const leftTime = Date.parse(left.createdAt);
+      const rightTime = Date.parse(right.createdAt);
+      return leftTime - rightTime;
+    });
+}
+
+function resolveModelProvider(
+  options: AgentChatApiOptions,
+  selection: ResolvedChatModelSelection,
+): ModelProvider {
+  if (options.modelProvider) {
+    return options.modelProvider;
+  }
+
+  if (options.modelProviderFactory) {
+    return options.modelProviderFactory(selection);
+  }
+
+  return createLlmModelProvider(selection);
+}
+
+function selectedProfile(selection: ResolvedChatModelSelection): AgentProfile {
+  return {
+    ...mainAgentProfile,
+    model: selection.modelId,
+  };
 }
 
 export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
   const dataRoot = options.dataRoot ?? defaultConversationDataRoot();
-  const modelProvider = options.modelProvider ?? createDeepSeekModelProvider();
+  const llmProviderPlugins = options.llmProviderPlugins ?? defaultLlmProviderPlugins;
   const runAgentLoop = options.runAgentLoop ?? defaultRunAgentLoop;
 
   return async function agentChatApiHandler(request: Request): Promise<Response> {
@@ -114,6 +155,14 @@ export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
       if (!parsedBody.success) {
         return jsonResponse({ message: "Invalid chat message request" }, 400);
       }
+
+      const selection = resolveChatModelSelection({
+        plugins: llmProviderPlugins,
+        requestedSelection: parsedBody.data.modelSelection,
+        requireTools: true,
+      });
+      const modelProvider = resolveModelProvider(options, selection);
+      const profile = selectedProfile(selection);
 
       const baseConversation = parsedBody.data.conversationId
         ? await getConversation({
@@ -143,7 +192,7 @@ export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
         for await (const event of runAgentLoop({
           messages: toModelMessages(withUserMessage),
           modelProvider,
-          profile: mainAgentProfile,
+          profile,
           workspaceRoot: parsedBody.data.workspaceRoot,
         })) {
           if (event.type === "text-delta") {
