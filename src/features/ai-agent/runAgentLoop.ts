@@ -10,6 +10,7 @@ import type { ModelProvider } from "./modelProvider";
 import {
   composeAgentSystemPrompt,
   loadWorkspaceAgentsInstructions,
+  type AgentRuntimeContext,
   type LoadWorkspaceAgentsInstructionsOptions,
   type WorkspaceInstructions,
 } from "./workspaceInstructions";
@@ -42,6 +43,7 @@ export type RunAgentLoopOptions = {
   modelProvider: ModelProvider;
   plugins?: AgentToolPlugin[];
   profile: AgentProfile;
+  runtimeContext?: AgentRuntimeContext;
   streamText?: StreamTextFunction;
   toolServices?: AgentToolServices;
   workspaceRoot: string;
@@ -128,6 +130,7 @@ export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerato
     stopWhen: options.profile.stopWhen,
     system: composeAgentSystemPrompt({
       profileSystemPrompt: options.profile.systemPrompt,
+      runtimeContext: options.runtimeContext,
       workspaceInstructions,
     }),
     temperature: options.profile.temperature,

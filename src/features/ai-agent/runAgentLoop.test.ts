@@ -154,6 +154,48 @@ describe("runAgentLoop", () => {
     );
   });
 
+  it("adds runtime datetime context to the system prompt before workspace AGENTS.md instructions", async () => {
+    const streamText = vi.fn().mockReturnValue({
+      fullStream: (async function* () {
+        yield { finishReason: "stop", totalUsage: { totalTokens: 1 }, type: "finish" };
+      })(),
+    });
+    const loadWorkspaceInstructions = vi.fn().mockResolvedValue({
+      content: "Use workspace conventions.",
+      hash: "hash",
+      loaded: true,
+      loadedAt: "2026-05-10T00:00:00.000Z",
+      path: "AGENTS.md",
+    });
+
+    for await (const _event of runAgentLoop({
+      loadWorkspaceInstructions,
+      messages: [{ content: "What should I write today?", role: "user" }],
+      modelProvider: { getLanguageModel: vi.fn().mockReturnValue({}) },
+      profile: mainAgentProfile,
+      runtimeContext: {
+        currentDate: "2026-05-12",
+        currentDateTimeIso: "2026-05-12T08:30:00.000+09:00",
+        currentDateTimeReadable: "May 12, 2026, 8:30 AM GMT+9",
+        timezone: "Asia/Tokyo",
+      },
+      streamText,
+      workspaceRoot: "/tmp/workspace",
+    })) {
+      // drain stream
+    }
+
+    const system = streamText.mock.calls[0]?.[0]?.system;
+    expect(system).toContain("Runtime datetime context:");
+    expect(system).toContain("currentDateTimeIso: 2026-05-12T08:30:00.000+09:00");
+    expect(system).toContain("currentDate: 2026-05-12");
+    expect(system).toContain("timezone: Asia/Tokyo");
+    expect(system).toContain("currentDateTimeReadable: May 12, 2026, 8:30 AM GMT+9");
+    expect(system.indexOf("Runtime datetime context:")).toBeLessThan(
+      system.indexOf("Workspace AGENTS.md instructions:"),
+    );
+  });
+
   it("passes AgentToolPlugin tools through to streamText and allows plugin activeTools", async () => {
     const streamText = vi.fn().mockReturnValue({
       fullStream: (async function* () {

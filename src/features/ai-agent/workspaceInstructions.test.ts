@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   composeAgentSystemPrompt,
+  createAgentRuntimeContext,
   loadWorkspaceAgentsInstructions,
   maxAgentsMdBytesFromEnv,
 } from "./workspaceInstructions";
@@ -89,5 +90,19 @@ describe("workspace AGENTS.md instructions", () => {
     expect(maxAgentsMdBytesFromEnv({ SIMPLE_AI_AGENT_MAX_AGENTS_MD_BYTES: "nope" })).toBe(
       64 * 1024,
     );
+  });
+
+  it("creates runtime datetime context from the execution date and timezone", () => {
+    const runtimeContext = createAgentRuntimeContext({
+      date: new Date("2026-05-11T23:30:00.000Z"),
+      timeZone: "Asia/Tokyo",
+    });
+
+    expect(runtimeContext).toMatchObject({
+      currentDate: "2026-05-12",
+      currentDateTimeIso: "2026-05-11T23:30:00.000Z",
+      timezone: "Asia/Tokyo",
+    });
+    expect(runtimeContext.currentDateTimeReadable).toContain("2026");
   });
 });
