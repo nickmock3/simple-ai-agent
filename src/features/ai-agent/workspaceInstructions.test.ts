@@ -139,4 +139,33 @@ describe("workspace AGENTS.md instructions", () => {
       prompt.indexOf("Workspace AGENTS.md instructions:"),
     );
   });
+
+  it("adds recent text files context after selected and open files guidance", () => {
+    const prompt = composeAgentSystemPrompt({
+      profileSystemPrompt: "Profile rules.",
+      recentTextFilesContext: {
+        files: [
+          {
+            mtime: "2026-05-12T00:00:00.000Z",
+            path: "notes/today.md",
+            size: 14,
+          },
+        ],
+        generatedAt: "2026-05-12T00:01:00.000Z",
+        maxFiles: 10,
+        omittedFileCount: 0,
+        truncated: false,
+      },
+    });
+
+    expect(prompt).toContain("Selected or open editor files are stronger context than this list.");
+    expect(prompt).toContain("Recently modified text files:");
+    expect(prompt).toContain("path: notes/today.md");
+    expect(prompt).toContain("mtime: 2026-05-12T00:00:00.000Z");
+    expect(prompt).toContain("size: 14");
+    expect(prompt).not.toContain("/tmp/workspace");
+    expect(prompt.indexOf("Selected or open editor files")).toBeLessThan(
+      prompt.indexOf("Recently modified text files:"),
+    );
+  });
 });

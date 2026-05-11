@@ -8,6 +8,11 @@ import {
 import type { AgentProfile } from "./agentProfiles";
 import type { ModelProvider } from "./modelProvider";
 import {
+  loadRecentTextFilesContext as defaultLoadRecentTextFilesContext,
+  type LoadRecentTextFilesContextOptions,
+  type RecentTextFilesContext,
+} from "./recentTextFilesContext";
+import {
   getWorkspaceStructureContext,
   type LoadWorkspaceStructureContextOptions,
   type WorkspaceStructureContext,
@@ -47,6 +52,9 @@ export type RunAgentLoopOptions = {
   loadWorkspaceStructureContext?: (
     options: LoadWorkspaceStructureContextOptions,
   ) => Promise<WorkspaceStructureContext>;
+  loadRecentTextFilesContext?: (
+    options: LoadRecentTextFilesContextOptions,
+  ) => Promise<RecentTextFilesContext>;
   messages: ModelMessage[];
   modelProvider: ModelProvider;
   plugins?: AgentToolPlugin[];
@@ -123,6 +131,8 @@ export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerato
     options.loadWorkspaceInstructions ?? loadWorkspaceAgentsInstructions;
   const loadWorkspaceStructureContext =
     options.loadWorkspaceStructureContext ?? getWorkspaceStructureContext;
+  const loadRecentTextFilesContext =
+    options.loadRecentTextFilesContext ?? defaultLoadRecentTextFilesContext;
   const workspaceInstructions = await loadWorkspaceInstructions({
     workspaceRoot: options.workspaceRoot,
   });
@@ -130,6 +140,10 @@ export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerato
     options.loadWorkspaceStructureContext === undefined
       ? await loadWorkspaceStructureContext({ workspaceRoot: options.workspaceRoot }).catch(() => undefined)
       : await loadWorkspaceStructureContext({ workspaceRoot: options.workspaceRoot });
+  const recentTextFilesContext =
+    options.loadRecentTextFilesContext === undefined
+      ? await loadRecentTextFilesContext({ workspaceRoot: options.workspaceRoot }).catch(() => undefined)
+      : await loadRecentTextFilesContext({ workspaceRoot: options.workspaceRoot });
   const tools = createTools({
     ...options.toolServices,
     plugins: options.plugins,
@@ -144,6 +158,7 @@ export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerato
     stopWhen: options.profile.stopWhen,
     system: composeAgentSystemPrompt({
       profileSystemPrompt: options.profile.systemPrompt,
+      recentTextFilesContext,
       runtimeContext: options.runtimeContext,
       workspaceInstructions,
       workspaceStructureContext,

@@ -230,6 +230,44 @@ describe("runAgentLoop", () => {
     expect(system).not.toContain("/tmp/workspace");
   });
 
+  it("loads recent text files context into the system prompt", async () => {
+    const streamText = vi.fn().mockReturnValue({
+      fullStream: (async function* () {
+        yield { finishReason: "stop", totalUsage: { totalTokens: 1 }, type: "finish" };
+      })(),
+    });
+    const loadRecentTextFilesContext = vi.fn().mockResolvedValue({
+      files: [
+        {
+          mtime: "2026-05-12T00:00:00.000Z",
+          path: "notes/today.md",
+          size: 14,
+        },
+      ],
+      generatedAt: "2026-05-12T00:01:00.000Z",
+      maxFiles: 10,
+      omittedFileCount: 0,
+      truncated: false,
+    });
+
+    for await (const _event of runAgentLoop({
+      loadRecentTextFilesContext,
+      messages: [{ content: "What was I working on?", role: "user" }],
+      modelProvider: { getLanguageModel: vi.fn().mockReturnValue({}) },
+      profile: mainAgentProfile,
+      streamText,
+      workspaceRoot: "/tmp/workspace",
+    })) {
+      // drain stream
+    }
+
+    expect(loadRecentTextFilesContext).toHaveBeenCalledWith({ workspaceRoot: "/tmp/workspace" });
+    const system = streamText.mock.calls[0]?.[0]?.system;
+    expect(system).toContain("Recently modified text files:");
+    expect(system).toContain("path: notes/today.md");
+    expect(system).not.toContain("/tmp/workspace");
+  });
+
   it("passes AgentToolPlugin tools through to streamText and allows plugin activeTools", async () => {
     const streamText = vi.fn().mockReturnValue({
       fullStream: (async function* () {

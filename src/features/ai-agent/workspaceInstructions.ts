@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { resolveWorkspaceFilePath } from "../workspace/workspaceFilePaths";
+import type { RecentTextFilesContext } from "./recentTextFilesContext";
 import type { WorkspaceStructureContext } from "./workspaceStructureContext";
 
 const DEFAULT_MAX_AGENTS_MD_BYTES = 64 * 1024;
@@ -141,6 +142,27 @@ function formatWorkspaceStructureContext(context: WorkspaceStructureContext): st
   ].join("\n");
 }
 
+function formatRecentTextFilesContext(context: RecentTextFilesContext): string {
+  const lines = [
+    "These files are only context candidates.",
+    "Selected or open editor files are stronger context than this list.",
+    "Recently modified text files:",
+    `generatedAt: ${context.generatedAt}`,
+    `maxFiles: ${context.maxFiles}`,
+    `omittedFileCount: ${context.omittedFileCount}`,
+    `truncated: ${context.truncated}`,
+    "files:",
+  ];
+
+  for (const file of context.files) {
+    lines.push(`- path: ${file.path}`);
+    lines.push(`  mtime: ${file.mtime}`);
+    lines.push(`  size: ${file.size}`);
+  }
+
+  return lines.join("\n");
+}
+
 export async function loadWorkspaceAgentsInstructions(
   options: LoadWorkspaceAgentsInstructionsOptions,
 ): Promise<WorkspaceInstructions> {
@@ -186,6 +208,7 @@ export async function loadWorkspaceAgentsInstructions(
 
 export function composeAgentSystemPrompt(options: {
   profileSystemPrompt: string;
+  recentTextFilesContext?: RecentTextFilesContext;
   runtimeContext?: AgentRuntimeContext;
   workspaceInstructions?: WorkspaceInstructions;
   workspaceStructureContext?: WorkspaceStructureContext;
@@ -215,6 +238,10 @@ export function composeAgentSystemPrompt(options: {
         options.workspaceInstructions.content,
       ].join("\n"),
     );
+  }
+
+  if (options.recentTextFilesContext) {
+    promptParts.push(formatRecentTextFilesContext(options.recentTextFilesContext));
   }
 
   return promptParts.join("\n\n");
