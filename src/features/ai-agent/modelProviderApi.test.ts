@@ -4,7 +4,13 @@ import { createModelProviderApiHandler } from "./modelProviderApi";
 describe("model provider API", () => {
   it("returns allowed provider and model choices with availability reasons", async () => {
     const response = await createModelProviderApiHandler({
-      env: { DEEPSEEK_API_KEY: "deepseek-secret" },
+      config: {
+        providers: {
+          deepseek: { apiKey: "deepseek-secret" },
+          gemini: {},
+          openai: {},
+        },
+      },
     })(new Request("http://localhost/api/llm/providers"));
 
     expect(response.status).toBe(200);

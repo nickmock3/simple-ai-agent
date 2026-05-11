@@ -3,13 +3,14 @@ import type { ModelMessage } from "ai";
 import { z } from "zod";
 import { mainAgentProfile, type AgentProfile } from "../ai-agent/agentProfiles";
 import {
+  createLlmProviderPlugins,
   createLlmModelProvider,
-  defaultLlmProviderPlugins,
   resolveChatModelSelection,
   type LlmProviderPlugin,
   type ModelProvider,
   type ResolvedChatModelSelection,
 } from "../ai-agent/modelProvider";
+import { readLlmProviderConfig, type LlmProviderConfig } from "../ai-agent/runtimeEnv";
 import {
   type AgentLoopEvent,
   runAgentLoop as defaultRunAgentLoop,
@@ -51,6 +52,7 @@ type ModelProviderFactory = (selection: ResolvedChatModelSelection) => ModelProv
 
 export type AgentChatApiOptions = {
   dataRoot?: string;
+  llmProviderConfig?: LlmProviderConfig;
   llmProviderPlugins?: LlmProviderPlugin[];
   modelProvider?: ModelProvider;
   modelProviderFactory?: ModelProviderFactory;
@@ -142,7 +144,9 @@ function selectedProfile(selection: ResolvedChatModelSelection): AgentProfile {
 
 export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
   const dataRoot = options.dataRoot ?? defaultConversationDataRoot();
-  const llmProviderPlugins = options.llmProviderPlugins ?? defaultLlmProviderPlugins;
+  const llmProviderConfig = options.llmProviderConfig ?? readLlmProviderConfig();
+  const llmProviderPlugins =
+    options.llmProviderPlugins ?? createLlmProviderPlugins({ config: llmProviderConfig });
   const runAgentLoop = options.runAgentLoop ?? defaultRunAgentLoop;
 
   return async function agentChatApiHandler(request: Request): Promise<Response> {
@@ -157,6 +161,7 @@ export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
       }
 
       const selection = resolveChatModelSelection({
+        config: llmProviderConfig,
         plugins: llmProviderPlugins,
         requestedSelection: parsedBody.data.modelSelection,
         requireTools: true,

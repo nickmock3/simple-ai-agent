@@ -6,7 +6,7 @@ import {
   composeAgentSystemPrompt,
   createAgentRuntimeContext,
   loadWorkspaceAgentsInstructions,
-  maxAgentsMdBytesFromEnv,
+  parseMaxAgentsMdBytes,
 } from "./workspaceInstructions";
 
 const tempRoots: string[] = [];
@@ -85,11 +85,9 @@ describe("workspace AGENTS.md instructions", () => {
   });
 
   it("uses a 64 KiB default AGENTS.md byte limit and accepts env overrides", () => {
-    expect(maxAgentsMdBytesFromEnv({})).toBe(64 * 1024);
-    expect(maxAgentsMdBytesFromEnv({ SIMPLE_AI_AGENT_MAX_AGENTS_MD_BYTES: "128" })).toBe(128);
-    expect(maxAgentsMdBytesFromEnv({ SIMPLE_AI_AGENT_MAX_AGENTS_MD_BYTES: "nope" })).toBe(
-      64 * 1024,
-    );
+    expect(parseMaxAgentsMdBytes(undefined)).toBe(64 * 1024);
+    expect(parseMaxAgentsMdBytes("128")).toBe(128);
+    expect(parseMaxAgentsMdBytes("nope")).toBe(64 * 1024);
   });
 
   it("creates runtime datetime context from the execution date and timezone", () => {

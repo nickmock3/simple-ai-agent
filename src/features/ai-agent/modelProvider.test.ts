@@ -26,7 +26,7 @@ describe("DeepSeek model provider", () => {
           },
         } as never;
       },
-      env: { DEEPSEEK_API_KEY: "test-key" },
+      config: { apiKey: "test-key" },
     });
 
     expect(provider.getLanguageModel("deepseek-v4-pro")).toMatchObject({
@@ -46,10 +46,7 @@ describe("DeepSeek model provider", () => {
         calls.push({ baseURL: settings.baseURL });
         return { chat: (modelId: string) => ({ modelId }) } as never;
       },
-      env: {
-        DEEPSEEK_API_KEY: "test-key",
-        SIMPLE_AI_AGENT_DEEPSEEK_BASE_URL: "https://example.test/deepseek",
-      },
+      config: { apiKey: "test-key", baseURL: "https://example.test/deepseek" },
     });
 
     provider.getLanguageModel("deepseek-v4-pro");
@@ -62,7 +59,7 @@ describe("DeepSeek model provider", () => {
       createDeepSeekProvider: () => {
         throw new Error("should not create provider");
       },
-      env: {},
+      config: {},
     });
 
     expect(() => provider.getLanguageModel("deepseek-v4-pro")).toThrow(/DEEPSEEK_API_KEY/);
@@ -80,10 +77,7 @@ describe("OpenAI model provider", () => {
         });
         return ((modelId: string) => ({ modelId, provider: "test-openai" })) as never;
       },
-      env: {
-        OPENAI_API_KEY: "openai-key",
-        SIMPLE_AI_AGENT_OPENAI_BASE_URL: "https://example.test/openai",
-      },
+      config: { apiKey: "openai-key", baseURL: "https://example.test/openai" },
     });
 
     expect(provider.getLanguageModel("gpt-5.4-mini")).toMatchObject({
@@ -100,7 +94,7 @@ describe("OpenAI model provider", () => {
       createOpenAIProvider: () => {
         throw new Error("should not create provider");
       },
-      env: {},
+      config: {},
     });
 
     expect(() => provider.getLanguageModel("gpt-5.4-mini")).toThrow(/OPENAI_API_KEY/);
@@ -118,10 +112,7 @@ describe("Gemini model provider", () => {
         });
         return ((modelId: string) => ({ modelId, provider: "test-google" })) as never;
       },
-      env: {
-        GOOGLE_GENERATIVE_AI_API_KEY: "google-key",
-        SIMPLE_AI_AGENT_GEMINI_BASE_URL: "https://example.test/gemini",
-      },
+      config: { apiKey: "google-key", baseURL: "https://example.test/gemini" },
     });
 
     expect(provider.getLanguageModel("gemini-3.1-flash-lite")).toMatchObject({
@@ -138,7 +129,7 @@ describe("Gemini model provider", () => {
       createGoogleProvider: () => {
         throw new Error("should not create provider");
       },
-      env: {},
+      config: {},
     });
 
     expect(() => provider.getLanguageModel("gemini-3.1-flash-lite")).toThrow(
@@ -162,19 +153,26 @@ describe("LLM provider registry", () => {
   });
 
   it("uses deepseek/deepseek-v4-pro when no selection or default env is provided", () => {
-    expect(resolveChatModelSelection({ env: {} })).toEqual({
+    expect(
+      resolveChatModelSelection({
+        config: { providers: { deepseek: {}, gemini: {}, openai: {} } },
+      }),
+    ).toEqual({
       modelId: "deepseek-v4-pro",
       providerId: "deepseek",
     });
   });
 
   it("allows the default provider and model to be changed by server env", () => {
-    expect(resolveChatModelSelection({
-      env: {
-        SIMPLE_AI_AGENT_DEFAULT_MODEL: "gpt-5.4-mini",
-        SIMPLE_AI_AGENT_DEFAULT_PROVIDER: "openai",
-      },
-    })).toEqual({
+    expect(
+      resolveChatModelSelection({
+        config: {
+          defaultModelId: "gpt-5.4-mini",
+          defaultProviderId: "openai",
+          providers: { deepseek: {}, gemini: {}, openai: {} },
+        },
+      }),
+    ).toEqual({
       modelId: "gpt-5.4-mini",
       providerId: "openai",
     });
@@ -235,9 +233,12 @@ describe("LLM provider registry", () => {
 
   it("lists provider models with API-key availability without exposing secrets", () => {
     const providers = listAvailableLlmProviders({
-      env: {
-        DEEPSEEK_API_KEY: "deepseek-secret",
-        OPENAI_API_KEY: "",
+      config: {
+        providers: {
+          deepseek: { apiKey: "deepseek-secret" },
+          gemini: {},
+          openai: { apiKey: "" },
+        },
       },
       requireTools: true,
     });

@@ -1,11 +1,13 @@
 import {
+  createLlmProviderPlugins,
   defaultLlmProviderPlugins,
   listAvailableLlmProviders,
   type LlmProviderPlugin,
 } from "./modelProvider";
+import { readLlmProviderConfig, type LlmProviderConfig } from "./runtimeEnv";
 
 export type ModelProviderApiOptions = {
-  env?: NodeJS.ProcessEnv | Record<string, string | undefined>;
+  config?: LlmProviderConfig;
   llmProviderPlugins?: LlmProviderPlugin[];
 };
 
@@ -14,8 +16,10 @@ function jsonResponse<TBody>(body: TBody, status: number): Response {
 }
 
 export function createModelProviderApiHandler(options: ModelProviderApiOptions = {}) {
-  const llmProviderPlugins = options.llmProviderPlugins ?? defaultLlmProviderPlugins;
-  const env = options.env ?? process.env;
+  const config = options.config ?? readLlmProviderConfig();
+  const llmProviderPlugins =
+    options.llmProviderPlugins ??
+    (options.config ? createLlmProviderPlugins({ config }) : defaultLlmProviderPlugins);
 
   return async function modelProviderApiHandler(request: Request): Promise<Response> {
     if (request.method !== "GET") {
@@ -25,7 +29,7 @@ export function createModelProviderApiHandler(options: ModelProviderApiOptions =
     return jsonResponse(
       {
         providers: listAvailableLlmProviders({
-          env,
+          config,
           plugins: llmProviderPlugins,
           requireTools: true,
         }),

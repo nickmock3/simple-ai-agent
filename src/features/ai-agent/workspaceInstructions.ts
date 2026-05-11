@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { resolveWorkspaceFilePath } from "../workspace/workspaceFilePaths";
 import type { RecentTextFilesContext } from "./recentTextFilesContext";
+import { parseMaxAgentsMdBytes, readWorkspaceInstructionsConfig } from "./runtimeEnv";
 import type { WorkspaceStructureContext } from "./workspaceStructureContext";
 
-const DEFAULT_MAX_AGENTS_MD_BYTES = 64 * 1024;
 const AGENTS_MD_PATH = "AGENTS.md";
 const DEFAULT_TIME_ZONE = "UTC";
 
@@ -49,19 +49,7 @@ export type LoadWorkspaceAgentsInstructionsOptions = {
   workspaceRoot: string;
 };
 
-export function maxAgentsMdBytesFromEnv(env: NodeJS.ProcessEnv = process.env): number {
-  const rawValue = env.SIMPLE_AI_AGENT_MAX_AGENTS_MD_BYTES;
-  if (!rawValue) {
-    return DEFAULT_MAX_AGENTS_MD_BYTES;
-  }
-
-  const parsedValue = Number.parseInt(rawValue, 10);
-  if (!Number.isSafeInteger(parsedValue) || parsedValue <= 0) {
-    return DEFAULT_MAX_AGENTS_MD_BYTES;
-  }
-
-  return parsedValue;
-}
+export { parseMaxAgentsMdBytes };
 
 function skippedResult(
   skippedReason: Extract<WorkspaceInstructions, { loaded: false }>["skippedReason"],
@@ -184,7 +172,7 @@ export async function loadWorkspaceAgentsInstructions(
       return skippedResult("not-file");
     }
 
-    const maxBytes = options.maxBytes ?? maxAgentsMdBytesFromEnv();
+    const maxBytes = options.maxBytes ?? readWorkspaceInstructionsConfig().maxAgentsMdBytes;
     if (fileStat.size > maxBytes) {
       return skippedResult("too-large");
     }

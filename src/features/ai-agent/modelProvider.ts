@@ -6,6 +6,7 @@ import {
 } from "@ai-sdk/google";
 import { createOpenAI, type OpenAIProvider, type OpenAIProviderSettings } from "@ai-sdk/openai";
 import type { LanguageModel } from "ai";
+import { readLlmProviderConfig, type LlmProviderConfig } from "./runtimeEnv";
 
 export type ModelProvider = {
   getLanguageModel(modelId: string): LanguageModel;
@@ -51,61 +52,34 @@ export type AvailableLlmProvider = {
 
 type CreateOpenAIModelProviderOptions = {
   createOpenAIProvider?: (settings: OpenAIProviderSettings) => OpenAIProvider;
-  env?: Partial<Pick<NodeJS.ProcessEnv, "OPENAI_API_KEY" | "SIMPLE_AI_AGENT_OPENAI_BASE_URL">>;
+  config?: LlmProviderConfig["providers"]["openai"];
 };
 
 type CreateDeepSeekModelProviderOptions = {
   createDeepSeekProvider?: (settings: DeepSeekProviderSettings) => DeepSeekProvider;
-  env?: Partial<
-    Pick<
-      NodeJS.ProcessEnv,
-      "DEEPSEEK_API_KEY" | "SIMPLE_AI_AGENT_DEEPSEEK_BASE_URL"
-    >
-  >;
+  config?: LlmProviderConfig["providers"]["deepseek"];
 };
 
 type CreateGeminiModelProviderOptions = {
   createGoogleProvider?: (settings: GoogleGenerativeAIProviderSettings) => GoogleGenerativeAIProvider;
-  env?: Partial<
-    Pick<
-      NodeJS.ProcessEnv,
-      "GOOGLE_GENERATIVE_AI_API_KEY" | "SIMPLE_AI_AGENT_GEMINI_BASE_URL"
-    >
-  >;
+  config?: LlmProviderConfig["providers"]["gemini"];
 };
 
 type CreateLlmProviderPluginsOptions = {
-  env?: Partial<
-    Pick<
-      NodeJS.ProcessEnv,
-      | "DEEPSEEK_API_KEY"
-      | "GOOGLE_GENERATIVE_AI_API_KEY"
-      | "OPENAI_API_KEY"
-      | "SIMPLE_AI_AGENT_DEEPSEEK_BASE_URL"
-      | "SIMPLE_AI_AGENT_DEFAULT_MODEL"
-      | "SIMPLE_AI_AGENT_DEFAULT_PROVIDER"
-      | "SIMPLE_AI_AGENT_GEMINI_BASE_URL"
-      | "SIMPLE_AI_AGENT_OPENAI_BASE_URL"
-    >
-  >;
+  config?: LlmProviderConfig;
   createDeepSeekProvider?: (settings: DeepSeekProviderSettings) => DeepSeekProvider;
   createGoogleProvider?: (settings: GoogleGenerativeAIProviderSettings) => GoogleGenerativeAIProvider;
   createOpenAIProvider?: (settings: OpenAIProviderSettings) => OpenAIProvider;
 };
 
 type ListAvailableLlmProvidersOptions = {
-  env?: NodeJS.ProcessEnv | Record<string, string | undefined>;
+  config?: LlmProviderConfig;
   plugins?: LlmProviderPlugin[];
   requireTools?: boolean;
 };
 
 type ResolveChatModelSelectionOptions = {
-  env?: Partial<
-    Pick<
-      NodeJS.ProcessEnv,
-      "SIMPLE_AI_AGENT_DEFAULT_MODEL" | "SIMPLE_AI_AGENT_DEFAULT_PROVIDER"
-    >
-  >;
+  config?: LlmProviderConfig;
   plugins?: LlmProviderPlugin[];
   requireTools?: boolean;
   requestedSelection?: ChatModelSelection;
@@ -118,20 +92,20 @@ const defaultOpenAIBaseURL = "https://api.openai.com/v1";
 function createDeepSeekModelProviderPlugin(
   options: CreateDeepSeekModelProviderOptions = {},
 ): LlmProviderPlugin {
-  const env = options.env ?? process.env;
+  const config = options.config ?? readLlmProviderConfig().providers.deepseek;
   const createDeepSeekProvider = options.createDeepSeekProvider ?? createDeepSeek;
 
   return {
     kind: "llm-provider",
     createModel(modelId) {
-      const apiKey = env.DEEPSEEK_API_KEY;
+      const apiKey = config.apiKey;
       if (!apiKey) {
         throw new Error("DEEPSEEK_API_KEY is required to create a DeepSeek language model");
       }
 
       return createDeepSeekProvider({
         apiKey,
-        baseURL: env.SIMPLE_AI_AGENT_DEEPSEEK_BASE_URL ?? defaultDeepSeekBaseURL,
+        baseURL: config.baseURL ?? defaultDeepSeekBaseURL,
       }).chat(modelId);
     },
     displayName: "DeepSeek",
@@ -144,20 +118,20 @@ function createDeepSeekModelProviderPlugin(
 function createOpenAIModelProviderPlugin(
   options: CreateOpenAIModelProviderOptions = {},
 ): LlmProviderPlugin {
-  const env = options.env ?? process.env;
+  const config = options.config ?? readLlmProviderConfig().providers.openai;
   const createOpenAIProvider = options.createOpenAIProvider ?? createOpenAI;
 
   return {
     kind: "llm-provider",
     createModel(modelId) {
-      const apiKey = env.OPENAI_API_KEY;
+      const apiKey = config.apiKey;
       if (!apiKey) {
         throw new Error("OPENAI_API_KEY is required to create an OpenAI language model");
       }
 
       return createOpenAIProvider({
         apiKey,
-        baseURL: env.SIMPLE_AI_AGENT_OPENAI_BASE_URL ?? defaultOpenAIBaseURL,
+        baseURL: config.baseURL ?? defaultOpenAIBaseURL,
       })(modelId);
     },
     displayName: "OpenAI",
@@ -170,13 +144,13 @@ function createOpenAIModelProviderPlugin(
 function createGeminiModelProviderPlugin(
   options: CreateGeminiModelProviderOptions = {},
 ): LlmProviderPlugin {
-  const env = options.env ?? process.env;
+  const config = options.config ?? readLlmProviderConfig().providers.gemini;
   const createGoogleProvider = options.createGoogleProvider ?? createGoogleGenerativeAI;
 
   return {
     kind: "llm-provider",
     createModel(modelId) {
-      const apiKey = env.GOOGLE_GENERATIVE_AI_API_KEY;
+      const apiKey = config.apiKey;
       if (!apiKey) {
         throw new Error(
           "GOOGLE_GENERATIVE_AI_API_KEY is required to create a Gemini language model",
@@ -185,7 +159,7 @@ function createGeminiModelProviderPlugin(
 
       return createGoogleProvider({
         apiKey,
-        baseURL: env.SIMPLE_AI_AGENT_GEMINI_BASE_URL ?? defaultGeminiBaseURL,
+        baseURL: config.baseURL ?? defaultGeminiBaseURL,
       })(modelId);
     },
     displayName: "Gemini",
@@ -201,11 +175,28 @@ function createGeminiModelProviderPlugin(
   };
 }
 
-export const defaultLlmProviderPlugins = [
-  createDeepSeekModelProviderPlugin(),
-  createOpenAIModelProviderPlugin(),
-  createGeminiModelProviderPlugin(),
-];
+export function createLlmProviderPlugins(
+  options: CreateLlmProviderPluginsOptions = {},
+): LlmProviderPlugin[] {
+  const config = options.config ?? readLlmProviderConfig();
+
+  return [
+    createDeepSeekModelProviderPlugin({
+      config: config.providers.deepseek,
+      createDeepSeekProvider: options.createDeepSeekProvider,
+    }),
+    createOpenAIModelProviderPlugin({
+      config: config.providers.openai,
+      createOpenAIProvider: options.createOpenAIProvider,
+    }),
+    createGeminiModelProviderPlugin({
+      config: config.providers.gemini,
+      createGoogleProvider: options.createGoogleProvider,
+    }),
+  ];
+}
+
+export const defaultLlmProviderPlugins = createLlmProviderPlugins();
 
 function findProviderPlugin(
   providerId: string,
@@ -221,11 +212,11 @@ function findModelDefinition(
   return plugin.models.find((model) => model.id === modelId);
 }
 
-function defaultSelectionFromEnv(
-  env: ResolveChatModelSelectionOptions["env"] = process.env,
+function defaultSelectionFromConfig(
+  config: LlmProviderConfig = readLlmProviderConfig(),
 ): ChatModelSelection {
-  const providerId = env.SIMPLE_AI_AGENT_DEFAULT_PROVIDER;
-  const modelId = env.SIMPLE_AI_AGENT_DEFAULT_MODEL;
+  const providerId = config.defaultProviderId;
+  const modelId = config.defaultModelId;
 
   if (providerId && modelId) {
     return {
@@ -244,7 +235,7 @@ export function resolveChatModelSelection(
   options: ResolveChatModelSelectionOptions = {},
 ): ResolvedChatModelSelection {
   const plugins = options.plugins ?? defaultLlmProviderPlugins;
-  const requestedSelection = options.requestedSelection ?? defaultSelectionFromEnv(options.env);
+  const requestedSelection = options.requestedSelection ?? defaultSelectionFromConfig(options.config);
   const plugin = findProviderPlugin(requestedSelection.providerId, plugins);
 
   if (!plugin) {
@@ -289,12 +280,12 @@ export function resolveChatModelSelection(
 export function listAvailableLlmProviders(
   options: ListAvailableLlmProvidersOptions = {},
 ): AvailableLlmProvider[] {
-  const env = options.env ?? process.env;
+  const config = options.config ?? readLlmProviderConfig();
   const plugins = options.plugins ?? defaultLlmProviderPlugins;
   const requireTools = options.requireTools ?? false;
 
   return plugins.map((plugin) => {
-    const hasApiKey = Boolean(env[plugin.envKey]);
+    const hasApiKey = Boolean(config.providers[plugin.id]?.apiKey);
     return {
       displayName: plugin.displayName,
       id: plugin.id,
