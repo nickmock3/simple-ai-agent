@@ -1,6 +1,7 @@
 import { lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { invalidateWorkspaceStructureContext } from "../ai-agent/workspaceStructureContext";
 import { resolveWorkspaceFilePath } from "../workspace/workspaceFilePaths";
 import { resolveWorkspaceRoot } from "../workspace/workspacePaths";
 
@@ -144,6 +145,7 @@ export function createFileOperationsApiHandler() {
           parsedBody.data.path,
           parsedBody.data.kind,
         );
+        invalidateWorkspaceStructureContext(parsedBody.data.workspaceRoot);
 
         return jsonResponse(
           {
@@ -160,6 +162,7 @@ export function createFileOperationsApiHandler() {
           parsedBody.data.workspaceRoot,
           parsedBody.data.path,
         );
+        invalidateWorkspaceStructureContext(parsedBody.data.workspaceRoot);
 
         return jsonResponse(
           {
@@ -175,6 +178,7 @@ export function createFileOperationsApiHandler() {
         parsedBody.data.path,
         parsedBody.data.newPath,
       );
+      invalidateWorkspaceStructureContext(parsedBody.data.workspaceRoot);
 
       return jsonResponse(
         {

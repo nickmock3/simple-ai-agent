@@ -8,6 +8,11 @@ import {
 import type { AgentProfile } from "./agentProfiles";
 import type { ModelProvider } from "./modelProvider";
 import {
+  getWorkspaceStructureContext,
+  type LoadWorkspaceStructureContextOptions,
+  type WorkspaceStructureContext,
+} from "./workspaceStructureContext";
+import {
   composeAgentSystemPrompt,
   loadWorkspaceAgentsInstructions,
   type AgentRuntimeContext,
@@ -39,6 +44,9 @@ export type RunAgentLoopOptions = {
   loadWorkspaceInstructions?: (
     options: LoadWorkspaceAgentsInstructionsOptions,
   ) => Promise<WorkspaceInstructions>;
+  loadWorkspaceStructureContext?: (
+    options: LoadWorkspaceStructureContextOptions,
+  ) => Promise<WorkspaceStructureContext>;
   messages: ModelMessage[];
   modelProvider: ModelProvider;
   plugins?: AgentToolPlugin[];
@@ -113,9 +121,15 @@ export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerato
   const createTools = options.createTools ?? createAgentTools;
   const loadWorkspaceInstructions =
     options.loadWorkspaceInstructions ?? loadWorkspaceAgentsInstructions;
+  const loadWorkspaceStructureContext =
+    options.loadWorkspaceStructureContext ?? getWorkspaceStructureContext;
   const workspaceInstructions = await loadWorkspaceInstructions({
     workspaceRoot: options.workspaceRoot,
   });
+  const workspaceStructureContext =
+    options.loadWorkspaceStructureContext === undefined
+      ? await loadWorkspaceStructureContext({ workspaceRoot: options.workspaceRoot }).catch(() => undefined)
+      : await loadWorkspaceStructureContext({ workspaceRoot: options.workspaceRoot });
   const tools = createTools({
     ...options.toolServices,
     plugins: options.plugins,
@@ -132,6 +146,7 @@ export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerato
       profileSystemPrompt: options.profile.systemPrompt,
       runtimeContext: options.runtimeContext,
       workspaceInstructions,
+      workspaceStructureContext,
     }),
     temperature: options.profile.temperature,
     tools,

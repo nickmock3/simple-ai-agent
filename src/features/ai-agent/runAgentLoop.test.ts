@@ -196,6 +196,40 @@ describe("runAgentLoop", () => {
     );
   });
 
+  it("loads cached workspace structure context into the system prompt", async () => {
+    const streamText = vi.fn().mockReturnValue({
+      fullStream: (async function* () {
+        yield { finishReason: "stop", totalUsage: { totalTokens: 1 }, type: "finish" };
+      })(),
+    });
+    const loadWorkspaceStructureContext = vi.fn().mockResolvedValue({
+      directoryCount: 1,
+      fileCount: 2,
+      generatedAt: "2026-05-12T00:00:00.000Z",
+      omittedEntryCount: 0,
+      summary: "./\nsrc/\nsrc/app.ts",
+      truncated: false,
+      workspaceRoot: "/tmp/workspace",
+    });
+
+    for await (const _event of runAgentLoop({
+      loadWorkspaceStructureContext,
+      messages: [{ content: "Where is the app?", role: "user" }],
+      modelProvider: { getLanguageModel: vi.fn().mockReturnValue({}) },
+      profile: mainAgentProfile,
+      streamText,
+      workspaceRoot: "/tmp/workspace",
+    })) {
+      // drain stream
+    }
+
+    expect(loadWorkspaceStructureContext).toHaveBeenCalledWith({ workspaceRoot: "/tmp/workspace" });
+    const system = streamText.mock.calls[0]?.[0]?.system;
+    expect(system).toContain("Cached workspace structure overview:");
+    expect(system).toContain("src/app.ts");
+    expect(system).not.toContain("/tmp/workspace");
+  });
+
   it("passes AgentToolPlugin tools through to streamText and allows plugin activeTools", async () => {
     const streamText = vi.fn().mockReturnValue({
       fullStream: (async function* () {

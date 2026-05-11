@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { resolveWorkspaceFilePath } from "../workspace/workspaceFilePaths";
+import type { WorkspaceStructureContext } from "./workspaceStructureContext";
 
 const DEFAULT_MAX_AGENTS_MD_BYTES = 64 * 1024;
 const AGENTS_MD_PATH = "AGENTS.md";
@@ -125,6 +126,21 @@ function formatAgentRuntimeContext(runtimeContext: AgentRuntimeContext): string 
   ].join("\n");
 }
 
+function formatWorkspaceStructureContext(context: WorkspaceStructureContext): string {
+  return [
+    "Cached workspace structure overview:",
+    "This is a cached, approximate overview.",
+    "Use Glob, Search, Grep, or Read when exact current state matters.",
+    `generatedAt: ${context.generatedAt}`,
+    `directoryCount: ${context.directoryCount}`,
+    `fileCount: ${context.fileCount}`,
+    `truncated: ${context.truncated}`,
+    `omittedEntryCount: ${context.omittedEntryCount}`,
+    "summary:",
+    context.summary,
+  ].join("\n");
+}
+
 export async function loadWorkspaceAgentsInstructions(
   options: LoadWorkspaceAgentsInstructionsOptions,
 ): Promise<WorkspaceInstructions> {
@@ -172,6 +188,7 @@ export function composeAgentSystemPrompt(options: {
   profileSystemPrompt: string;
   runtimeContext?: AgentRuntimeContext;
   workspaceInstructions?: WorkspaceInstructions;
+  workspaceStructureContext?: WorkspaceStructureContext;
 }): string {
   const runtimeContext = options.runtimeContext ?? createAgentRuntimeContext();
   const promptParts = [
@@ -185,6 +202,10 @@ export function composeAgentSystemPrompt(options: {
     options.profileSystemPrompt,
     formatAgentRuntimeContext(runtimeContext),
   ];
+
+  if (options.workspaceStructureContext) {
+    promptParts.push(formatWorkspaceStructureContext(options.workspaceStructureContext));
+  }
 
   if (options.workspaceInstructions?.loaded) {
     promptParts.push(

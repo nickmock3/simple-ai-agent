@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as workspaceStructureContext from "../ai-agent/workspaceStructureContext";
 import {
   applyEditProposal,
   createDirectoryProposalForWorkspace,
@@ -244,6 +245,52 @@ describe("edit proposal service", () => {
         "# New file\n",
       );
     } finally {
+      workspace.cleanup();
+    }
+  });
+
+  it("invalidates workspace structure context after applying create and directory proposals", async () => {
+    const workspace = createWorkspace();
+    const invalidate = vi.spyOn(workspaceStructureContext, "invalidateWorkspaceStructureContext");
+
+    try {
+      await applyEditProposal({
+        dirtyPaths: [],
+        proposal: {
+          createdAt: "2026-05-12T00:00:00.000Z",
+          diff: "",
+          id: "proposal-file",
+          newText: "hello",
+          oldText: "",
+          operation: "create",
+          path: "docs.md",
+          status: "pending",
+          title: "Create docs.md",
+          updatedAt: "2026-05-12T00:00:00.000Z",
+        },
+        workspaceRoot: workspace.workspaceRoot,
+      });
+      await applyEditProposal({
+        dirtyPaths: [],
+        proposal: {
+          createdAt: "2026-05-12T00:00:00.000Z",
+          diff: "",
+          id: "proposal-dir",
+          newText: "",
+          oldText: "",
+          operation: "createDirectory",
+          path: "docs",
+          status: "pending",
+          title: "Create directory docs",
+          updatedAt: "2026-05-12T00:00:00.000Z",
+        },
+        workspaceRoot: workspace.workspaceRoot,
+      });
+
+      expect(invalidate).toHaveBeenCalledTimes(2);
+      expect(invalidate).toHaveBeenCalledWith(workspace.workspaceRoot);
+    } finally {
+      invalidate.mockRestore();
       workspace.cleanup();
     }
   });

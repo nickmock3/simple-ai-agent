@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createFileOperationsApiHandler } from "./fileOperationsApi";
+import * as workspaceStructureContext from "../ai-agent/workspaceStructureContext";
 
 function jsonRequest(method: string, body: unknown) {
   return new Request("http://localhost/api/files/operations", {
@@ -40,6 +41,45 @@ describe("file operations API", () => {
       expect(fileResponse.status).toBe(200);
       expect(readFileSync(path.join(root, "docs/note.md"), "utf8")).toBe("");
     } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("invalidates workspace structure context after successful structure-changing operations", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-ops-"));
+    writeFileSync(path.join(root, "note.md"), "hello");
+    const invalidate = vi.spyOn(workspaceStructureContext, "invalidateWorkspaceStructureContext");
+
+    try {
+      const handler = createFileOperationsApiHandler();
+      await handler(
+        jsonRequest("POST", {
+          kind: "directory",
+          operation: "create",
+          path: "docs",
+          workspaceRoot: root,
+        }),
+      );
+      await handler(
+        jsonRequest("POST", {
+          newPath: "docs/renamed.md",
+          operation: "rename",
+          path: "note.md",
+          workspaceRoot: root,
+        }),
+      );
+      await handler(
+        jsonRequest("POST", {
+          operation: "delete",
+          path: "docs/renamed.md",
+          workspaceRoot: root,
+        }),
+      );
+
+      expect(invalidate).toHaveBeenCalledTimes(3);
+      expect(invalidate).toHaveBeenCalledWith(root);
+    } finally {
+      invalidate.mockRestore();
       rmSync(root, { force: true, recursive: true });
     }
   });

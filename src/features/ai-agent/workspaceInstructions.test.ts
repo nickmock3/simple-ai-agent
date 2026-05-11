@@ -105,4 +105,38 @@ describe("workspace AGENTS.md instructions", () => {
     });
     expect(runtimeContext.currentDateTimeReadable).toContain("2026");
   });
+
+  it("adds cached workspace structure context before workspace AGENTS.md instructions", () => {
+    const prompt = composeAgentSystemPrompt({
+      profileSystemPrompt: "Profile rules.",
+      workspaceInstructions: {
+        content: "Use project-specific style.",
+        hash: "abc",
+        loaded: true,
+        loadedAt: "2026-05-10T00:00:00.000Z",
+        path: "AGENTS.md",
+      },
+      workspaceStructureContext: {
+        directoryCount: 2,
+        fileCount: 3,
+        generatedAt: "2026-05-12T00:00:00.000Z",
+        omittedEntryCount: 0,
+        summary: ["./", "docs/", "src/", "README.md"].join("\n"),
+        truncated: false,
+        workspaceRoot: "/tmp/workspace",
+      },
+    });
+
+    expect(prompt).toContain("Cached workspace structure overview:");
+    expect(prompt).toContain("This is a cached, approximate overview.");
+    expect(prompt).toContain("Use Glob, Search, Grep, or Read when exact current state matters.");
+    expect(prompt).toContain("generatedAt: 2026-05-12T00:00:00.000Z");
+    expect(prompt).toContain("directoryCount: 2");
+    expect(prompt).toContain("fileCount: 3");
+    expect(prompt).toContain("docs/");
+    expect(prompt).not.toContain("/tmp/workspace");
+    expect(prompt.indexOf("Cached workspace structure overview:")).toBeLessThan(
+      prompt.indexOf("Workspace AGENTS.md instructions:"),
+    );
+  });
 });

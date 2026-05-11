@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { invalidateWorkspaceStructureContext } from "../ai-agent/workspaceStructureContext";
 import { resolveWorkspaceFilePath } from "../workspace/workspaceFilePaths";
 import { resolveWorkspaceRoot } from "../workspace/workspacePaths";
 import type { EditProposal } from "./conversationSchemas";
@@ -281,6 +282,7 @@ export async function applyEditProposal(
 
     await mkdir(path.dirname(resolvedInput.absolutePath), { recursive: true });
     await writeFile(resolvedInput.absolutePath, input.proposal.newText, "utf8");
+    invalidateWorkspaceStructureContext(input.workspaceRoot);
     return {
       ...input.proposal,
       status: "applied",
@@ -306,6 +308,7 @@ export async function applyEditProposal(
     }
 
     await mkdir(resolvedInput.absolutePath);
+    invalidateWorkspaceStructureContext(input.workspaceRoot);
     return {
       ...input.proposal,
       status: "applied",
