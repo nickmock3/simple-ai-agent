@@ -181,8 +181,7 @@ button {
 }
 
 .primary-action,
-.secondary-action,
-.tool-action {
+.secondary-action {
   border: 1px solid #d8dee8;
   border-radius: 6px;
   background: #ffffff;
@@ -974,10 +973,6 @@ button {
   max-width: 240px;
   padding: 6px 8px;
   font-size: 0.78rem;
-}
-
-.tool-action {
-  padding: 6px 12px;
 }
 
 .send-action {

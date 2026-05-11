@@ -346,6 +346,9 @@ describe("ChatPane", () => {
     expect(sendButton).toHaveClass("send-action");
     expect(sendButton).toHaveTextContent(/^$/);
     expect(sendButton.querySelector("[aria-hidden='true']")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Tools" })).not.toBeInTheDocument();
+    expect(screen.queryByText("⌘↵ to send")).not.toBeInTheDocument();
+    expect(screen.queryByText("AI の回答は必ずしも正しいとは限りません。")).not.toBeInTheDocument();
   });
 
   it("submits the composer with the existing command-enter keyboard shortcut", async () => {

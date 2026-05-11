@@ -781,10 +781,6 @@ export function ChatPane({
               ))}
             </select>
           </label>
-          <span>⌘↵ to send</span>
-          <button type="button" className="tool-action" disabled={!workspaceRoot}>
-            Tools
-          </button>
           <button
             className="send-action"
             disabled={!workspaceRoot || isLoading || draft.trim() === ""}
@@ -796,7 +792,6 @@ export function ChatPane({
         </div>
       </form>
       <div className="chat-disclaimer">
-        <span>AI の回答は必ずしも正しいとは限りません。</span>
         <span>{selectedModel ? `${selectedModel.provider.id}/${selectedModel.model.id}` : "モデル未選択"}</span>
       </div>
       {unavailableModels.length > 0 ? (
