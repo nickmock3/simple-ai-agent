@@ -569,20 +569,21 @@ export function ChatPane({
             activity.status === "completed" && feedbackToolCallIds?.has(activity.toolCallId) === true;
           return (
             <section
-              className={`tool-activity${hasCompletionFeedback ? " has-completion-feedback" : ""}`}
+              className={`tool-activity is-${activity.status}${hasCompletionFeedback ? " has-completion-feedback" : ""}`}
               key={toolActivityKey(activity)}
             >
               <div className="tool-activity-heading">
                 <h3>{activity.label}</h3>
+                {activity.status === "completed" && activity.detail ? <p>{activity.detail}</p> : null}
                 <span
                   aria-label={`${activity.toolName} ${toolActivityStatusLabel(activity.status)}`}
                   className={`tool-activity-status is-${activity.status}`}
                 >
                   {toolActivityStatusIcon(activity.status)}
-                  {activity.status}
+                  {activity.status === "completed" ? null : activity.status}
                 </span>
               </div>
-              {activity.detail ? <p>{activity.detail}</p> : null}
+              {activity.status !== "completed" && activity.detail ? <p>{activity.detail}</p> : null}
             </section>
           );
         })}

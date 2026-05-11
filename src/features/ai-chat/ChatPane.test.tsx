@@ -504,7 +504,7 @@ describe("ChatPane", () => {
 
     expect(await screen.findByText("Grep runAgentLoop")).toBeInTheDocument();
     expect(await screen.findByText("検索しました。")).toBeInTheDocument();
-    expect(screen.getByText("completed")).toBeInTheDocument();
+    expect(screen.getByLabelText("Grep 完了")).toBeInTheDocument();
     expect(screen.getByText("Grep runAgentLoop").closest(".assistant-message")).not.toBeNull();
     expect(screen.queryByLabelText("ツールの進行状況")).not.toBeInTheDocument();
   });
@@ -763,7 +763,9 @@ describe("ChatPane", () => {
     render(<ChatPane workspaceRoot="/tmp/workspace" />);
 
     const completedStatus = await screen.findByLabelText("Read 完了");
-    expect(completedStatus.closest(".tool-activity")).not.toHaveClass("has-completion-feedback");
+    const completedActivity = completedStatus.closest(".tool-activity");
+    expect(completedActivity).toHaveClass("is-completed");
+    expect(completedActivity).not.toHaveClass("has-completion-feedback");
   });
 
   it("renders persisted tool activity inside the assistant message it belongs to", async () => {
