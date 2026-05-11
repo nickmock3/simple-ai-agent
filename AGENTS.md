@@ -85,6 +85,7 @@
 
 ## テスト
 
+- 全体テストは`bun run test`で実行してください。`bun test`はVitest/Playwright設定を通らないため使わないでください。
 - 単体/結合テストはVitestを使ってください。
 - ブラウザ/e2eテストはPlaywrightを使ってください。
 - Vitestのテストは対象実装の近くに配置してください。
