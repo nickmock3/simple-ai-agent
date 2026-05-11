@@ -7,19 +7,9 @@ import { createModelProviderApiHandler } from "./src/features/ai-agent/modelProv
 import { createFileContentApiHandler } from "./src/features/editor/fileContentApi";
 import { createFileOperationsApiHandler } from "./src/features/file-tree/fileOperationsApi";
 import { createFileTreeApiHandler } from "./src/features/file-tree/fileTreeApi";
+import { writeWebResponseToNodeResponse } from "./src/shared/server/httpResponse";
 import { createWorkspaceApiHandler } from "./src/features/workspace/workspaceApi";
 import { createNativeMacOSDirectoryPicker } from "./src/features/workspace/workspacePicker";
-
-async function writeResponse(
-  serverResponse: import("node:http").ServerResponse,
-  response: Response,
-) {
-  serverResponse.statusCode = response.status;
-  response.headers.forEach((value, key) => {
-    serverResponse.setHeader(key, value);
-  });
-  serverResponse.end(Buffer.from(await response.arrayBuffer()));
-}
 
 export default defineConfig(({ mode }) => {
   Object.assign(process.env, loadEnv(mode, process.cwd(), ""));
@@ -50,7 +40,7 @@ export default defineConfig(({ mode }) => {
                 },
               );
               const apiResponse = await workspaceApiHandler(apiRequest);
-              await writeResponse(response, apiResponse);
+              await writeWebResponseToNodeResponse(response, apiResponse);
             },
           );
           server.middlewares.use("/api/files/tree", async (request, response) => {
@@ -61,7 +51,7 @@ export default defineConfig(({ mode }) => {
               },
             );
             const apiResponse = await fileTreeApiHandler(apiRequest);
-            await writeResponse(response, apiResponse);
+            await writeWebResponseToNodeResponse(response, apiResponse);
           });
           server.middlewares.use("/api/files/content", async (request, response) => {
             const chunks: Buffer[] = [];
@@ -78,7 +68,7 @@ export default defineConfig(({ mode }) => {
               },
             );
             const apiResponse = await fileContentApiHandler(apiRequest);
-            await writeResponse(response, apiResponse);
+            await writeWebResponseToNodeResponse(response, apiResponse);
           });
           server.middlewares.use("/api/files/operations", async (request, response) => {
             const chunks: Buffer[] = [];
@@ -92,7 +82,7 @@ export default defineConfig(({ mode }) => {
               method: request.method,
             });
             const apiResponse = await fileOperationsApiHandler(apiRequest);
-            await writeResponse(response, apiResponse);
+            await writeWebResponseToNodeResponse(response, apiResponse);
           });
           server.middlewares.use("/api/conversations", async (request, response) => {
             const chunks: Buffer[] = [];
@@ -109,7 +99,7 @@ export default defineConfig(({ mode }) => {
               },
             );
             const apiResponse = await conversationApiHandler(apiRequest);
-            await writeResponse(response, apiResponse);
+            await writeWebResponseToNodeResponse(response, apiResponse);
           });
           server.middlewares.use("/api/chat/messages", async (request, response) => {
             const chunks: Buffer[] = [];
@@ -126,7 +116,7 @@ export default defineConfig(({ mode }) => {
               },
             );
             const apiResponse = await agentChatApiHandler(apiRequest);
-            await writeResponse(response, apiResponse);
+            await writeWebResponseToNodeResponse(response, apiResponse);
           });
           server.middlewares.use("/api/llm/providers", async (request, response) => {
             const apiRequest = new Request("http://localhost/api/llm/providers", {
@@ -134,7 +124,7 @@ export default defineConfig(({ mode }) => {
               method: request.method,
             });
             const apiResponse = await modelProviderApiHandler(apiRequest);
-            await writeResponse(response, apiResponse);
+            await writeWebResponseToNodeResponse(response, apiResponse);
           });
         },
       },
