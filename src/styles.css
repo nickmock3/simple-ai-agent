@@ -164,6 +164,7 @@ button {
 .manual-workspace-field input,
 .filter-field input,
 .conversation-toolbar select,
+.model-selector select,
 .chat-form textarea {
   width: 100%;
   border: 1px solid #d8dee8;
@@ -174,7 +175,8 @@ button {
 
 .manual-workspace-field input,
 .filter-field input,
-.conversation-toolbar select {
+.conversation-toolbar select,
+.model-selector select {
   padding: 8px 10px;
 }
 
@@ -925,6 +927,20 @@ button {
   min-width: 0;
 }
 
+.model-selector {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: min(100%, 220px);
+}
+
+.model-selector select {
+  min-width: 0;
+  max-width: 240px;
+  padding: 6px 8px;
+  font-size: 0.78rem;
+}
+
 .tool-action {
   padding: 6px 12px;
 }
@@ -955,12 +971,25 @@ button {
   margin-top: 10px;
 }
 
+.model-unavailable-reasons {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  color: #8a5a00;
+  font-size: 0.78rem;
+}
+
+.model-unavailable-reasons p {
+  margin: 0;
+}
+
 .chat-form button:disabled,
 .secondary-action:disabled,
 .primary-action:disabled,
 .chat-form textarea:disabled,
 .filter-field input:disabled,
-.conversation-toolbar select:disabled {
+.conversation-toolbar select:disabled,
+.model-selector select:disabled {
   opacity: 0.58;
 }
 

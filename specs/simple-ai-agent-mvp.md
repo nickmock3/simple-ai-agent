@@ -551,6 +551,7 @@ type EditProposal = {
 - `GET /api/files/tree`
 - `GET /api/files/read?path=...`
 - `PUT /api/files/write`
+- `GET /api/llm/providers`
 - `POST /api/chat/messages`
 - `GET /api/chat/conversations`
 - `GET /api/chat/conversations/:id`

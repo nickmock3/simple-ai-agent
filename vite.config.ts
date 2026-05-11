@@ -3,6 +3,7 @@ import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 import { createAgentChatApiHandler } from "./src/features/ai-chat/agentChatApi";
 import { createConversationApiHandler } from "./src/features/ai-chat/conversationApi";
+import { createModelProviderApiHandler } from "./src/features/ai-agent/modelProviderApi";
 import { createFileContentApiHandler } from "./src/features/editor/fileContentApi";
 import { createFileOperationsApiHandler } from "./src/features/file-tree/fileOperationsApi";
 import { createFileTreeApiHandler } from "./src/features/file-tree/fileTreeApi";
@@ -31,6 +32,7 @@ export default defineConfig(({ mode }) => {
   const fileContentApiHandler = createFileContentApiHandler();
   const conversationApiHandler = createConversationApiHandler();
   const agentChatApiHandler = createAgentChatApiHandler();
+  const modelProviderApiHandler = createModelProviderApiHandler();
 
   return {
     plugins: [
@@ -124,6 +126,14 @@ export default defineConfig(({ mode }) => {
               },
             );
             const apiResponse = await agentChatApiHandler(apiRequest);
+            await writeResponse(response, apiResponse);
+          });
+          server.middlewares.use("/api/llm/providers", async (request, response) => {
+            const apiRequest = new Request("http://localhost/api/llm/providers", {
+              headers: request.headers as HeadersInit,
+              method: request.method,
+            });
+            const apiResponse = await modelProviderApiHandler(apiRequest);
             await writeResponse(response, apiResponse);
           });
         },

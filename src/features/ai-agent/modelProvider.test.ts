@@ -5,6 +5,7 @@ import {
   createLlmModelProvider,
   createOpenAIModelProvider,
   defaultLlmProviderPlugins,
+  listAvailableLlmProviders,
   resolveChatModelSelection,
 } from "./modelProvider";
 
@@ -230,5 +231,58 @@ describe("LLM provider registry", () => {
     expect(provider.getLanguageModel("test-model")).toEqual({ modelId: "test-model" });
     expect(createModel).toHaveBeenCalledWith("test-model");
     expect(JSON.stringify(selected)).not.toContain("TEST_API_KEY");
+  });
+
+  it("lists provider models with API-key availability without exposing secrets", () => {
+    const providers = listAvailableLlmProviders({
+      env: {
+        DEEPSEEK_API_KEY: "deepseek-secret",
+        OPENAI_API_KEY: "",
+      },
+      requireTools: true,
+    });
+
+    expect(providers).toEqual([
+      {
+        displayName: "DeepSeek",
+        id: "deepseek",
+        models: [
+          {
+            available: true,
+            displayName: "DeepSeek V4 Pro",
+            id: "deepseek-v4-pro",
+            supportsTools: true,
+          },
+        ],
+      },
+      {
+        displayName: "OpenAI",
+        id: "openai",
+        models: [
+          {
+            available: false,
+            displayName: "GPT 5.4 Mini",
+            id: "gpt-5.4-mini",
+            supportsTools: true,
+            unavailableReason: "OpenAI のAPIキーが未設定です。",
+          },
+        ],
+      },
+      {
+        displayName: "Gemini",
+        id: "gemini",
+        models: [
+          {
+            available: false,
+            displayName: "Gemini 3.1 Flash Lite",
+            id: "gemini-3.1-flash-lite",
+            supportsTools: true,
+            unavailableReason: "Gemini のAPIキーが未設定です。",
+          },
+        ],
+      },
+    ]);
+    expect(JSON.stringify(providers)).not.toContain("deepseek-secret");
+    expect(JSON.stringify(providers)).not.toContain("DEEPSEEK_API_KEY");
   });
 });

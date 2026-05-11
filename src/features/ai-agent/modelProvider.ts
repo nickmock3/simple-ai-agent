@@ -38,6 +38,17 @@ export type ResolvedChatModelSelection = ChatModelSelection & {
   plugin: LlmProviderPlugin;
 };
 
+export type AvailableLlmModel = LlmModelDefinition & {
+  available: boolean;
+  unavailableReason?: string;
+};
+
+export type AvailableLlmProvider = {
+  displayName: string;
+  id: LlmProviderId;
+  models: AvailableLlmModel[];
+};
+
 type CreateOpenAIModelProviderOptions = {
   createOpenAIProvider?: (settings: OpenAIProviderSettings) => OpenAIProvider;
   env?: Partial<Pick<NodeJS.ProcessEnv, "OPENAI_API_KEY" | "SIMPLE_AI_AGENT_OPENAI_BASE_URL">>;
@@ -80,6 +91,12 @@ type CreateLlmProviderPluginsOptions = {
   createDeepSeekProvider?: (settings: DeepSeekProviderSettings) => DeepSeekProvider;
   createGoogleProvider?: (settings: GoogleGenerativeAIProviderSettings) => GoogleGenerativeAIProvider;
   createOpenAIProvider?: (settings: OpenAIProviderSettings) => OpenAIProvider;
+};
+
+type ListAvailableLlmProvidersOptions = {
+  env?: NodeJS.ProcessEnv | Record<string, string | undefined>;
+  plugins?: LlmProviderPlugin[];
+  requireTools?: boolean;
 };
 
 type ResolveChatModelSelectionOptions = {
@@ -267,6 +284,44 @@ export function resolveChatModelSelection(
   });
 
   return selection;
+}
+
+export function listAvailableLlmProviders(
+  options: ListAvailableLlmProvidersOptions = {},
+): AvailableLlmProvider[] {
+  const env = options.env ?? process.env;
+  const plugins = options.plugins ?? defaultLlmProviderPlugins;
+  const requireTools = options.requireTools ?? false;
+
+  return plugins.map((plugin) => {
+    const hasApiKey = Boolean(env[plugin.envKey]);
+    return {
+      displayName: plugin.displayName,
+      id: plugin.id,
+      models: plugin.models.map((model) => {
+        if (requireTools && !model.supportsTools) {
+          return {
+            ...model,
+            available: false,
+            unavailableReason: "このモデルはツール実行に対応していません。",
+          };
+        }
+
+        if (!hasApiKey) {
+          return {
+            ...model,
+            available: false,
+            unavailableReason: `${plugin.displayName} のAPIキーが未設定です。`,
+          };
+        }
+
+        return {
+          ...model,
+          available: true,
+        };
+      }),
+    };
+  });
 }
 
 export function createLlmModelProvider(
