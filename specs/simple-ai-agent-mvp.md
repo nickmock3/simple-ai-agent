@@ -46,7 +46,7 @@
 - ブラウザ/e2eテスト: Playwright
 - 検索バックエンド: ローカル`ripgrep`
 - AI SDK: Vercel AI SDK
-- AIプロバイダー: Vercel AI SDKの`@ai-sdk/deepseek`
+- AIプロバイダー: Vercel AI SDKの`@ai-sdk/deepseek`、`@ai-sdk/openai`、`@ai-sdk/google`
 
 ## ワークスペース選択
 
@@ -116,7 +116,9 @@ AIエージェントはサーバー上で実行する。クライアントへAPI
 
 AI呼び出し、ストリーミング、ツール呼び出しはVercel AI SDKを使って実装する。
 
-最初の実装では`@ai-sdk/deepseek`を使い、DeepSeek APIを呼び出す。ただしアプリケーションコードは特定プロバイダー固有の型や初期化処理へ直接依存しすぎないよう、モデル生成を小さなプロバイダー境界に閉じ込める。
+LLMプロバイダーはOpenAI、DeepSeek、Geminiを切り替えられるようにする。APIキーはサーバー側の環境変数からのみ読み取り、クライアントへ渡してはならない。クライアントから送信できるのは、サーバーが許可した`providerId`と`modelId`のみとする。
+
+プロバイダー固有の初期化、APIキー名、base URL、モデル生成方法は、LLMプロバイダープラグイン境界に閉じ込める。アプリケーションコードは特定プロバイダー固有の型や初期化処理へ直接依存しすぎないようにする。
 
 プロバイダー境界の例:
 
@@ -124,9 +126,80 @@ AI呼び出し、ストリーミング、ツール呼び出しはVercel AI SDK�
 import type { LanguageModel } from "ai";
 
 export type ModelProvider = {
-  getLanguageModel(): LanguageModel;
+  getLanguageModel(modelId: string): LanguageModel;
 };
 ```
+
+LLMプロバイダープラグインの最小イメージ:
+
+```ts
+type LlmProviderId = "openai" | "deepseek" | "gemini";
+
+type LlmModelDefinition = {
+  id: string;
+  displayName: string;
+  supportsTools: boolean;
+};
+
+type LlmProviderPlugin = {
+  kind: "llm-provider";
+  id: LlmProviderId;
+  displayName: string;
+  envKey: string;
+  models: LlmModelDefinition[];
+  createModel(modelId: string): LanguageModel;
+};
+```
+
+最初にサポートするモデル:
+
+- `deepseek`
+  - provider package: `@ai-sdk/deepseek`
+  - APIキー: `DEEPSEEK_API_KEY`
+  - base URL: `SIMPLE_AI_AGENT_DEEPSEEK_BASE_URL`
+  - モデル: `deepseek-v4-pro`
+- `openai`
+  - provider package: `@ai-sdk/openai`
+  - APIキー: `OPENAI_API_KEY`
+  - base URL: `SIMPLE_AI_AGENT_OPENAI_BASE_URL`
+  - モデル: `gpt-5.4-mini`
+- `gemini`
+  - provider package: `@ai-sdk/google`
+  - APIキー: `GOOGLE_GENERATIVE_AI_API_KEY`
+  - base URL: `SIMPLE_AI_AGENT_GEMINI_BASE_URL`
+  - モデル: `gemini-3.1-flash-lite`
+
+モデルIDは各AI SDK providerに渡す値として扱う。実装時点のproviderが要求する正式なモデルIDと異なる場合は、仕様・タスクを更新して実装と一致させる。
+
+既定の選択は環境変数で指定する。
+
+```text
+SIMPLE_AI_AGENT_DEFAULT_PROVIDER=deepseek
+SIMPLE_AI_AGENT_DEFAULT_MODEL=deepseek-v4-pro
+```
+
+未指定時は`deepseek` / `deepseek-v4-pro`を使う。
+
+プロバイダー・モデル選択のルール:
+
+- サーバーは登録済みの`LlmProviderPlugin`だけを許可する。
+- サーバーは選択されたプロバイダーの`models`に含まれる`modelId`だけを許可する。
+- ツール実行を伴うエージェントでは、`supportsTools: true`のモデルだけを選択可能にする。
+- 未知の`providerId`、未知の`modelId`、必要なAPIキー不足は明確なエラーにする。
+- `runAgentLoop`はプロバイダー固有の分岐を持たない。
+- DeepSeek、OpenAI、Gemini固有の設定は、それぞれのLLMプロバイダープラグインに閉じ込める。
+- 会話履歴には必要に応じて`providerId`と`modelId`を保存してよいが、APIキーやbase URLなどのシークレットは保存しない。
+
+チャットAPIは、任意のモデル選択を受け取れるようにする。
+
+```ts
+type ChatModelSelection = {
+  providerId: "openai" | "deepseek" | "gemini";
+  modelId: string;
+};
+```
+
+`modelSelection`が省略された場合はサーバー側の既定選択を使う。UIからの切り替えは、サーバーが返す許可済みプロバイダー・モデル一覧を使って行う。APIキーの入力・保存・表示はMVP範囲外とする。
 
 エージェント実行はVercel AI SDKの型に合わせる。
 
@@ -135,7 +208,6 @@ export type ModelProvider = {
 - ツール定義は`tool({ description, inputSchema, execute })`形式にする。
 - 複数ステップのツール実行が必要な場合は、AI SDKの`stopWhen`やステップ制御を使う。
 - UIに送るイベントは`streamText`の`fullStream`から、テキスト差分、ツール呼び出し、ツール結果、完了情報をアプリ用イベントへ変換する。
-- DeepSeek固有の設定は`@ai-sdk/deepseek`初期化とモデル設定に閉じ込める。
 
 ### ワークスペース指示ファイル
 
@@ -506,6 +578,7 @@ Vitestで以下をテストする。
 - パス正規化とワークスペース外アクセス防止。
 - テキスト/バイナリ判定。
 - ツールスキーマ検証。
+- LLMプロバイダープラグインの選択、モデル検証、APIキー不足エラー。
 - `AGENTS.md`の読み込み、サイズ上限、バイナリ拒否、system prompt合成、優先順位。
 - `Read`、`Edit`、`Create`、`CreateDirectory`、`Glob`、`Grep`、`Search`サービスの挙動。
 - 会話履歴の読み書き。
@@ -516,6 +589,7 @@ Playwrightで以下をテストする。
 - ファイルツリーからエディターで開く流れ。
 - エディター保存。
 - チャットメッセージ表示。
+- UIからのLLMプロバイダー・モデル選択。
 - 編集案のApply/Rejectフロー。
 
 ## 環境
@@ -524,9 +598,11 @@ Playwrightで以下をテストする。
 
 - Bun
 - `PATH`上で利用できる`rg`
-- AIチャット用の`DEEPSEEK_API_KEY`
+- 選択中LLMプロバイダーに対応するAPIキー
 - `ai`
+- `@ai-sdk/deepseek`
 - `@ai-sdk/openai`
+- `@ai-sdk/google`
 
 任意設定:
 
@@ -534,7 +610,19 @@ Playwrightで以下をテストする。
 SIMPLE_AI_AGENT_DATA_DIR=.data
 SIMPLE_AI_AGENT_MAX_FILE_BYTES=1048576
 SIMPLE_AI_AGENT_MAX_AGENTS_MD_BYTES=65536
+SIMPLE_AI_AGENT_DEFAULT_PROVIDER=deepseek
+SIMPLE_AI_AGENT_DEFAULT_MODEL=deepseek-v4-pro
 SIMPLE_AI_AGENT_DEEPSEEK_BASE_URL=https://api.deepseek.com
+SIMPLE_AI_AGENT_OPENAI_BASE_URL=
+SIMPLE_AI_AGENT_GEMINI_BASE_URL=
 ```
 
-使用するモデルはプロファイル設定で変更できる。既定のメインエージェントモデルは`deepseek-v4-pro`。
+LLMプロバイダーごとのAPIキー:
+
+```text
+DEEPSEEK_API_KEY=...
+OPENAI_API_KEY=...
+GOOGLE_GENERATIVE_AI_API_KEY=...
+```
+
+使用するモデルは、サーバー側の既定設定またはUIからの許可済みモデル選択で変更できる。既定のメインエージェントモデルは`deepseek-v4-pro`。
