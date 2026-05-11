@@ -2,6 +2,8 @@ import { resolveWorkspaceRoot } from "./workspacePaths";
 import {
   workspaceSelectErrorSchema,
   workspaceSelectSuccessSchema,
+  workspaceValidateRequestSchema,
+  type WorkspaceValidateRequest,
   type WorkspaceSelectError,
   type WorkspaceSelectSuccess,
 } from "./workspaceSchemas";
@@ -18,30 +20,59 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Workspace selection failed";
 }
 
+function workspaceErrorResponse(message: string, status: number): Response {
+  const body: WorkspaceSelectError = workspaceSelectErrorSchema.parse({
+    code: "workspace_selection_failed",
+    message,
+  });
+
+  return jsonResponse(body, status);
+}
+
+async function validateWorkspaceRoot(workspaceRoot: string): Promise<WorkspaceSelectSuccess> {
+  const resolvedWorkspaceRoot = await resolveWorkspaceRoot(workspaceRoot);
+
+  return workspaceSelectSuccessSchema.parse({
+    workspaceRoot: resolvedWorkspaceRoot,
+  });
+}
+
 export function createWorkspaceApiHandler(options: WorkspaceApiOptions) {
   return async function workspaceApiHandler(request: Request): Promise<Response> {
     if (request.method !== "POST") {
-      return jsonResponse(
-        { code: "workspace_selection_failed", message: "Method not allowed" },
-        405,
-      );
+      return workspaceErrorResponse("Method not allowed", 405);
     }
 
-    try {
-      const selectedPath = await options.selectDirectory();
-      const workspaceRoot = await resolveWorkspaceRoot(selectedPath);
-      const body: WorkspaceSelectSuccess = workspaceSelectSuccessSchema.parse({
-        workspaceRoot,
-      });
+    const { pathname } = new URL(request.url);
 
-      return jsonResponse(body, 200);
-    } catch (error) {
-      const body: WorkspaceSelectError = workspaceSelectErrorSchema.parse({
-        code: "workspace_selection_failed",
-        message: errorMessage(error),
-      });
+    if (pathname === "/api/workspace/select") {
+      try {
+        const selectedPath = await options.selectDirectory();
+        const body = await validateWorkspaceRoot(selectedPath);
 
-      return jsonResponse(body, 500);
+        return jsonResponse(body, 200);
+      } catch (error) {
+        return workspaceErrorResponse(errorMessage(error), 500);
+      }
     }
+
+    if (pathname === "/api/workspace/validate") {
+      try {
+        const requestBody = workspaceValidateRequestSchema.safeParse(await request.json());
+
+        if (!requestBody.success) {
+          return workspaceErrorResponse("Invalid workspace root payload", 400);
+        }
+
+        const parsedRequest: WorkspaceValidateRequest = requestBody.data;
+        const body = await validateWorkspaceRoot(parsedRequest.workspaceRoot);
+
+        return jsonResponse(body, 200);
+      } catch (error) {
+        return workspaceErrorResponse(errorMessage(error), 400);
+      }
+    }
+
+    return workspaceErrorResponse("Not found", 404);
   };
 }

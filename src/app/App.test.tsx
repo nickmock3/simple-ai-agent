@@ -1,12 +1,21 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 
 vi.mock("../features/workspace/WorkspaceBar", () => ({
-  WorkspaceBar: ({ onWorkspaceSelected }: { onWorkspaceSelected: (workspaceRoot: string) => void }) => (
-    <button type="button" onClick={() => onWorkspaceSelected("/tmp/workspace")}>
-      ワークスペースを開く
-    </button>
+  WorkspaceBar: ({
+    onWorkspaceSelected,
+    workspaceRoot,
+  }: {
+    onWorkspaceSelected: (workspaceRoot: string) => void;
+    workspaceRoot: string | null;
+  }) => (
+    <div>
+      <span>workspace {workspaceRoot ?? "none"}</span>
+      <button type="button" onClick={() => onWorkspaceSelected("/tmp/workspace")}>
+        ワークスペースを開く
+      </button>
+    </div>
   ),
 }));
 
@@ -40,6 +49,15 @@ vi.mock("../features/ai-chat/ChatPane", () => ({
 }));
 
 describe("App", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
   it("renders the three-pane editor shell", () => {
     render(<App />);
 
@@ -48,6 +66,58 @@ describe("App", () => {
     expect(screen.getByRole("complementary", { name: "ファイルツリー" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "テキストエディター" })).toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "AIチャット" })).toBeInTheDocument();
+  });
+
+  it("saves a selected workspace root to localStorage", () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "ワークスペースを開く" }));
+
+    expect(localStorage.getItem("simple-ai-agent:last-workspace-root")).toBe("/tmp/workspace");
+    expect(screen.getByText("workspace /tmp/workspace")).toBeInTheDocument();
+  });
+
+  it("restores a stored workspace root only after server validation succeeds", async () => {
+    localStorage.setItem("simple-ai-agent:last-workspace-root", "/tmp/stored-workspace");
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ workspaceRoot: "/private/tmp/stored-workspace" }), {
+        headers: { "Content-Type": "application/json" },
+        status: 200,
+      }),
+    );
+
+    render(<App />);
+
+    expect(screen.getByText("workspace none")).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByText("workspace /private/tmp/stored-workspace")).toBeInTheDocument();
+    });
+    expect(fetchSpy).toHaveBeenCalledWith("/api/workspace/validate", {
+      body: JSON.stringify({ workspaceRoot: "/tmp/stored-workspace" }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+    expect(localStorage.getItem("simple-ai-agent:last-workspace-root")).toBe(
+      "/private/tmp/stored-workspace",
+    );
+  });
+
+  it("removes a stored workspace root when server validation fails", async () => {
+    localStorage.setItem("simple-ai-agent:last-workspace-root", "/tmp/deleted-workspace");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ code: "workspace_selection_failed", message: "missing" }), {
+        headers: { "Content-Type": "application/json" },
+        status: 400,
+      }),
+    );
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(localStorage.getItem("simple-ai-agent:last-workspace-root")).toBeNull();
+    });
+    expect(screen.getByText("workspace none")).toBeInTheDocument();
   });
 
   it("refreshes the file tree after an AI create proposal is applied", () => {

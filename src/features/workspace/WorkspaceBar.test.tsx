@@ -4,6 +4,7 @@ import { App } from "../../app/App";
 
 describe("WorkspaceBar", () => {
   afterEach(() => {
+    localStorage.clear();
     vi.restoreAllMocks();
   });
 

@@ -1,4 +1,5 @@
 import react from "@vitejs/plugin-react";
+import type { IncomingMessage } from "node:http";
 import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 import { createAgentChatApiHandler } from "./src/features/ai-chat/agentChatApi";
@@ -10,6 +11,20 @@ import { createFileTreeApiHandler } from "./src/features/file-tree/fileTreeApi";
 import { writeWebResponseToNodeResponse } from "./src/shared/server/httpResponse";
 import { createWorkspaceApiHandler } from "./src/features/workspace/workspaceApi";
 import { createNativeMacOSDirectoryPicker } from "./src/features/workspace/workspacePicker";
+
+async function toWebRequest(request: IncomingMessage, targetUrl: string) {
+  const chunks: Buffer[] = [];
+
+  for await (const chunk of request) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+
+  return new Request(targetUrl, {
+    body: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
+    headers: request.headers as HeadersInit,
+    method: request.method ?? "POST",
+  });
+}
 
 export default defineConfig(({ mode }) => {
   Object.assign(process.env, loadEnv(mode, process.cwd(), ""));
@@ -33,11 +48,20 @@ export default defineConfig(({ mode }) => {
           server.middlewares.use(
             "/api/workspace/select",
             async (request, response) => {
-              const apiRequest = new Request(
+              const apiRequest = await toWebRequest(
+                request,
                 "http://localhost/api/workspace/select",
-                {
-                  method: request.method,
-                },
+              );
+              const apiResponse = await workspaceApiHandler(apiRequest);
+              await writeWebResponseToNodeResponse(response, apiResponse);
+            },
+          );
+          server.middlewares.use(
+            "/api/workspace/validate",
+            async (request, response) => {
+              const apiRequest = await toWebRequest(
+                request,
+                "http://localhost/api/workspace/validate",
               );
               const apiResponse = await workspaceApiHandler(apiRequest);
               await writeWebResponseToNodeResponse(response, apiResponse);
