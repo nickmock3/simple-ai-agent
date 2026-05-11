@@ -634,6 +634,135 @@ describe("ChatPane", () => {
     expect(toolStatus.querySelector("svg")).not.toBeNull();
   });
 
+  it("adds transient completion feedback only when a streamed tool changes from running to completed", async () => {
+    let publishCompleted: (() => void) | undefined;
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(
+          new TextEncoder().encode(
+            `${JSON.stringify({
+              activity: {
+                detail: "実行中",
+                label: "Grep runAgentLoop",
+                status: "running",
+                toolCallId: "grep-1",
+                toolName: "Grep",
+              },
+              type: "tool-activity",
+            })}\n`,
+          ),
+        );
+        publishCompleted = () => {
+          controller.enqueue(
+            new TextEncoder().encode(
+              `${JSON.stringify({
+                activity: {
+                  detail: "2件",
+                  label: "Grep runAgentLoop",
+                  status: "completed",
+                  toolCallId: "grep-1",
+                  toolName: "Grep",
+                },
+                type: "tool-activity",
+              })}\n`,
+            ),
+          );
+        };
+      },
+    });
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ activeConversation: null, conversations: [], errors: [] }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(modelProviderResponse())
+      .mockResolvedValueOnce(
+        new Response(stream, {
+          headers: { "content-type": "application/x-ndjson" },
+          status: 200,
+        }),
+      );
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    fireEvent.change(await screen.findByPlaceholderText("ワークスペースについて質問"), {
+      target: { value: "検索して" },
+    });
+    const sendButton = screen.getByRole("button", { name: "送信" });
+    await waitFor(() => {
+      expect(sendButton).not.toBeDisabled();
+    });
+    fireEvent.click(sendButton);
+
+    const runningStatus = await screen.findByLabelText("Grep 実行中");
+    expect(runningStatus.closest(".tool-activity")).not.toHaveClass("has-completion-feedback");
+
+    publishCompleted?.();
+
+    const completedStatus = await screen.findByLabelText("Grep 完了");
+    expect(completedStatus.closest(".tool-activity")).toHaveClass("has-completion-feedback");
+    await waitFor(
+      () => {
+        expect(completedStatus.closest(".tool-activity")).not.toHaveClass("has-completion-feedback");
+      },
+      { timeout: 2200 },
+    );
+  });
+
+  it("does not replay completion feedback for persisted tool activity", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          activeConversation: {
+            createdAt: "2026-05-09T00:00:00.000Z",
+            editProposals: [],
+            id: "conv-persisted-activity",
+            lastOpenedAt: "2026-05-09T00:00:00.000Z",
+            messages: [
+              {
+                content: "確認して",
+                createdAt: "2026-05-09T00:01:00.000Z",
+                id: "user-1",
+                role: "user",
+              },
+              {
+                content: "確認しました。",
+                createdAt: "2026-05-09T00:01:01.000Z",
+                id: "assistant-1",
+                role: "assistant",
+              },
+            ],
+            title: "会話",
+            toolActivities: [
+              {
+                assistantMessageId: "assistant-1",
+                createdAt: "2026-05-09T00:01:00.500Z",
+                detail: "1件",
+                id: "activity-1",
+                label: "Read README.md",
+                status: "completed",
+                toolCallId: "read-1",
+                toolName: "Read",
+              },
+            ],
+            updatedAt: "2026-05-09T00:01:01.000Z",
+            workspaceId: "workspace",
+          },
+          conversations: [],
+          errors: [],
+        }),
+        { headers: { "content-type": "application/json" }, status: 200 },
+      ),
+    );
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    const completedStatus = await screen.findByLabelText("Read 完了");
+    expect(completedStatus.closest(".tool-activity")).not.toHaveClass("has-completion-feedback");
+  });
+
   it("renders persisted tool activity inside the assistant message it belongs to", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(

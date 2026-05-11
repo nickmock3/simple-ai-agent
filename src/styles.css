@@ -636,12 +636,24 @@ button {
 }
 
 .tool-activity {
+  position: relative;
   border: 1px solid #e1e6ee;
   border-radius: 6px;
   background: #f8fafc;
   color: #111827;
   line-height: 1.55;
   padding: 12px 14px;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.tool-activity.has-completion-feedback {
+  border-color: #9fd8bf;
+  background: #f7fcf9;
+  box-shadow: 0 0 0 2px rgba(31, 111, 70, 0.12);
+  animation: tool-completion-feedback 1400ms ease-out;
 }
 
 .tool-activity-heading {
@@ -726,6 +738,29 @@ button {
 @keyframes agent-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+@keyframes tool-completion-feedback {
+  0% {
+    border-color: #54b681;
+    box-shadow: 0 0 0 0 rgba(31, 111, 70, 0.22);
+  }
+
+  45% {
+    border-color: #82cca5;
+    box-shadow: 0 0 0 3px rgba(31, 111, 70, 0.12);
+  }
+
+  100% {
+    border-color: #9fd8bf;
+    box-shadow: 0 0 0 2px rgba(31, 111, 70, 0.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tool-activity.has-completion-feedback {
+    animation: none;
   }
 }
 

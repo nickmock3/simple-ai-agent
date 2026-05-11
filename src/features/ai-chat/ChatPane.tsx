@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { FaCheckCircle, FaCircleNotch, FaExclamationTriangle } from "react-icons/fa";
 import ReactMarkdown from "react-markdown";
 import {
@@ -19,6 +19,8 @@ type ChatPaneProps = {
 };
 
 type AgentRunState = "idle" | "running" | "failed";
+
+const TOOL_COMPLETION_FEEDBACK_DURATION_MS = 1400;
 
 const llmProviderListResponseSchema = z.object({
   providers: z.array(
@@ -233,6 +235,44 @@ export function ChatPane({
   const [selectedModelValue, setSelectedModelValue] = useState("");
   const [streamAssistantContent, setStreamAssistantContent] = useState("");
   const [streamToolActivities, setStreamToolActivities] = useState<ToolActivitySummary[]>([]);
+  const [completedToolFeedbackIds, setCompletedToolFeedbackIds] = useState<Set<string>>(() => new Set());
+  const completionFeedbackTimers = useRef(new Map<string, number>());
+  const streamToolActivityStatuses = useRef(new Map<string, ToolActivitySummary["status"]>());
+
+  function clearCompletionFeedback() {
+    completionFeedbackTimers.current.forEach((timerId) => window.clearTimeout(timerId));
+    completionFeedbackTimers.current.clear();
+    streamToolActivityStatuses.current.clear();
+    setCompletedToolFeedbackIds(new Set());
+  }
+
+  function showCompletionFeedback(toolCallId: string) {
+    window.clearTimeout(completionFeedbackTimers.current.get(toolCallId));
+    setCompletedToolFeedbackIds((current) => {
+      const next = new Set(current);
+      next.add(toolCallId);
+      return next;
+    });
+    const timerId = window.setTimeout(() => {
+      completionFeedbackTimers.current.delete(toolCallId);
+      setCompletedToolFeedbackIds((current) => {
+        if (!current.has(toolCallId)) {
+          return current;
+        }
+        const next = new Set(current);
+        next.delete(toolCallId);
+        return next;
+      });
+    }, TOOL_COMPLETION_FEEDBACK_DURATION_MS);
+    completionFeedbackTimers.current.set(toolCallId, timerId);
+  }
+
+  useEffect(() => {
+    return () => {
+      completionFeedbackTimers.current.forEach((timerId) => window.clearTimeout(timerId));
+      completionFeedbackTimers.current.clear();
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -240,6 +280,7 @@ export function ChatPane({
     setConversations([]);
     setStreamAssistantContent("");
     setStreamToolActivities([]);
+    clearCompletionFeedback();
     setError(null);
     setAgentRunState("idle");
 
@@ -337,6 +378,7 @@ export function ChatPane({
     setAgentRunState("idle");
     setStreamAssistantContent("");
     setStreamToolActivities([]);
+    clearCompletionFeedback();
     const conversation = await createNewConversation(workspaceRoot);
     setActiveConversation(conversation);
     setConversations((current) => [conversation, ...current]);
@@ -355,6 +397,7 @@ export function ChatPane({
     setDraft("");
     setStreamAssistantContent("");
     setStreamToolActivities([]);
+    clearCompletionFeedback();
     const selectedModel = selectedModelValue
       ? (() => {
           const separatorIndex = selectedModelValue.indexOf(":");
@@ -375,6 +418,11 @@ export function ChatPane({
             setStreamAssistantContent((current) => `${current}${text}`);
           },
           onToolActivity: (activity) => {
+            const previousStatus = streamToolActivityStatuses.current.get(activity.toolCallId);
+            streamToolActivityStatuses.current.set(activity.toolCallId, activity.status);
+            if (previousStatus === "running" && activity.status === "completed") {
+              showCompletionFeedback(activity.toolCallId);
+            }
             setStreamToolActivities((current) => {
               const index = current.findIndex((item) => item.toolCallId === activity.toolCallId);
               if (index === -1) {
@@ -396,11 +444,13 @@ export function ChatPane({
       setAgentRunState("idle");
       setStreamAssistantContent("");
       setStreamToolActivities([]);
+      clearCompletionFeedback();
     } catch (nextError) {
       setDraft(content);
       setAgentRunState("failed");
       setStreamAssistantContent("");
       setStreamToolActivities([]);
+      clearCompletionFeedback();
       setError(nextError instanceof Error ? nextError.message : "AI応答の生成に失敗しました。");
     } finally {
       setIsLoading(false);
@@ -506,6 +556,7 @@ export function ChatPane({
   }
   function renderToolActivities(
     activities: Array<ToolActivitySummary | Conversation["toolActivities"][number]>,
+    feedbackToolCallIds?: Set<string>,
   ) {
     if (activities.length === 0) {
       return null;
@@ -513,21 +564,28 @@ export function ChatPane({
 
     return (
       <div className="message-tool-activities">
-        {activities.map((activity) => (
-          <section className="tool-activity" key={toolActivityKey(activity)}>
-            <div className="tool-activity-heading">
-              <h3>{activity.label}</h3>
-              <span
-                aria-label={`${activity.toolName} ${toolActivityStatusLabel(activity.status)}`}
-                className={`tool-activity-status is-${activity.status}`}
-              >
-                {toolActivityStatusIcon(activity.status)}
-                {activity.status}
-              </span>
-            </div>
-            {activity.detail ? <p>{activity.detail}</p> : null}
-          </section>
-        ))}
+        {activities.map((activity) => {
+          const hasCompletionFeedback =
+            activity.status === "completed" && feedbackToolCallIds?.has(activity.toolCallId) === true;
+          return (
+            <section
+              className={`tool-activity${hasCompletionFeedback ? " has-completion-feedback" : ""}`}
+              key={toolActivityKey(activity)}
+            >
+              <div className="tool-activity-heading">
+                <h3>{activity.label}</h3>
+                <span
+                  aria-label={`${activity.toolName} ${toolActivityStatusLabel(activity.status)}`}
+                  className={`tool-activity-status is-${activity.status}`}
+                >
+                  {toolActivityStatusIcon(activity.status)}
+                  {activity.status}
+                </span>
+              </div>
+              {activity.detail ? <p>{activity.detail}</p> : null}
+            </section>
+          );
+        })}
       </div>
     );
   }
@@ -620,6 +678,7 @@ export function ChatPane({
               conversations.find((item) => item.id === event.target.value) ?? null;
             setStreamAssistantContent("");
             setStreamToolActivities([]);
+            clearCompletionFeedback();
             setActiveConversation(conversation);
             if (workspaceRoot && conversation) {
               void touchConversation(workspaceRoot, conversation.id);
@@ -678,7 +737,7 @@ export function ChatPane({
                 <span>AIが応答を生成中</span>
               </div>
               {streamAssistantContent ? <MessageMarkdown content={streamAssistantContent} /> : null}
-              {renderToolActivities(streamToolActivities)}
+              {renderToolActivities(streamToolActivities, completedToolFeedbackIds)}
             </article>
           ) : null}
           {orphanEditProposals.length ? (
