@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import { FaCheckCircle, FaCircleNotch, FaExclamationTriangle } from "react-icons/fa";
+import ReactMarkdown from "react-markdown";
 import {
   conversationListResponseSchema,
   conversationSchema,
@@ -36,6 +37,24 @@ function toolActivityStatusIcon(status: ToolActivitySummary["status"]) {
     return <FaCheckCircle className="tool-activity-status-icon" aria-hidden="true" />;
   }
   return <FaExclamationTriangle className="tool-activity-status-icon" aria-hidden="true" />;
+}
+
+function MessageMarkdown({ content }: { content: string }) {
+  return (
+    <div className="message-markdown">
+      <ReactMarkdown
+        components={{
+          a: ({ children, ...props }) => (
+            <a {...props} target="_blank" rel="noreferrer noopener">
+              {children}
+            </a>
+          ),
+        }}
+      >
+        {content}
+      </ReactMarkdown>
+    </div>
+  );
 }
 
 async function fetchConversations(workspaceRoot: string) {
@@ -530,7 +549,7 @@ export function ChatPane({
           {activeConversation && activeConversation.messages.length > 0 ? (
             activeConversation.messages.map((message) => (
               <article className={`${message.role}-message`} key={message.id}>
-                {message.content ? <div>{message.content}</div> : null}
+                {message.content ? <MessageMarkdown content={message.content} /> : null}
                 {message.role === "assistant"
                   ? (
                       <>
@@ -552,7 +571,7 @@ export function ChatPane({
                 <FaCircleNotch className="agent-run-status-icon" aria-hidden="true" />
                 <span>AIが応答を生成中</span>
               </div>
-              {streamAssistantContent ? <div>{streamAssistantContent}</div> : null}
+              {streamAssistantContent ? <MessageMarkdown content={streamAssistantContent} /> : null}
               {renderToolActivities(streamToolActivities)}
             </article>
           ) : null}

@@ -42,6 +42,52 @@ describe("ChatPane", () => {
     });
   });
 
+  it("renders basic Markdown in chat message content without enabling raw HTML", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          activeConversation: {
+            createdAt: "2026-05-09T00:00:00.000Z",
+            editProposals: [],
+            id: "conv-markdown",
+            lastOpenedAt: "2026-05-09T00:00:00.000Z",
+            messages: [
+              {
+                content:
+                  "## Plan\n\n- Read `README.md`\n- Visit [example](https://example.com)\n\n```ts\nconst ok = true;\n```\n\n<strong>raw</strong>",
+                createdAt: "2026-05-09T00:01:00.000Z",
+                id: "msg-1",
+                role: "assistant",
+              },
+            ],
+            title: "Markdown",
+            toolActivities: [],
+            updatedAt: "2026-05-09T00:01:00.000Z",
+            workspaceId: "workspace",
+          },
+          conversations: [],
+          errors: [],
+        }),
+        { headers: { "content-type": "application/json" }, status: 200 },
+      ),
+    );
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    const heading = await screen.findByRole("heading", { level: 2, name: "Plan" });
+    const message = heading.closest(".assistant-message");
+    expect(message).not.toBeNull();
+    expect(message?.querySelectorAll("li")).toHaveLength(2);
+    expect(message?.querySelector("code")).toHaveTextContent("README.md");
+    expect(message?.querySelector("pre code")).toHaveTextContent("const ok = true;");
+    const link = screen.getByRole("link", { name: "example" });
+    expect(link).toHaveAttribute("href", "https://example.com");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noreferrer noopener");
+    expect(message?.querySelector("strong")).toBeNull();
+    expect(message).toHaveTextContent("<strong>raw</strong>");
+  });
+
   it("creates a new conversation from the chat pane", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
@@ -575,6 +621,73 @@ describe("ChatPane", () => {
     expect(assistantMessage).toHaveTextContent("Create docs/new.md");
     expect(assistantMessage).toHaveTextContent("+++ docs/new.md");
     expect(screen.queryByLabelText("編集案")).not.toBeInTheDocument();
+  });
+
+  it("keeps tool activity and edit proposal diffs outside Markdown rendering", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          activeConversation: {
+            createdAt: "2026-05-09T00:00:00.000Z",
+            editProposals: [
+              {
+                assistantMessageId: "assistant-1",
+                createdAt: "2026-05-09T00:00:00.000Z",
+                diff: "--- note.md\n+++ note.md\n@@\n-# Old\n+# New",
+                id: "proposal-1",
+                newText: "# New",
+                oldText: "# Old",
+                operation: "edit",
+                path: "note.md",
+                status: "pending",
+                title: "Edit note.md",
+                updatedAt: "2026-05-09T00:00:00.000Z",
+              },
+            ],
+            id: "conv-markdown-boundary",
+            lastOpenedAt: "2026-05-09T00:00:00.000Z",
+            messages: [
+              {
+                content: "## Assistant body",
+                createdAt: "2026-05-09T00:01:01.000Z",
+                id: "assistant-1",
+                role: "assistant",
+              },
+            ],
+            title: "会話",
+            toolActivities: [
+              {
+                assistantMessageId: "assistant-1",
+                createdAt: "2026-05-09T00:01:00.500Z",
+                detail: "`not code`",
+                id: "activity-1",
+                label: "Read # heading.md",
+                status: "completed",
+                toolCallId: "read-1",
+                toolName: "Read",
+              },
+            ],
+            updatedAt: "2026-05-09T00:01:01.000Z",
+            workspaceId: "workspace",
+          },
+          conversations: [],
+          errors: [],
+        }),
+        { headers: { "content-type": "application/json" }, status: 200 },
+      ),
+    );
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    const assistantMessage = (await screen.findByRole("heading", { level: 2, name: "Assistant body" })).closest(
+      ".assistant-message",
+    );
+    expect(assistantMessage).not.toBeNull();
+    expect(assistantMessage?.querySelector(".tool-activity h3")).toHaveTextContent("Read # heading.md");
+    expect(assistantMessage?.querySelector(".tool-activity code")).toBeNull();
+    const diff = assistantMessage?.querySelector(".edit-proposal pre");
+    expect(diff).toHaveTextContent("-# Old");
+    expect(diff?.querySelector("h1")).toBeNull();
   });
 
   it("shows pending edit proposal diffs and sends apply requests one proposal at a time", async () => {
