@@ -1,5 +1,6 @@
-import { readFile, stat } from "node:fs/promises";
+import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import { spawn } from "node:child_process";
+import path from "node:path";
 import { z } from "zod";
 import { resolveWorkspaceFilePath } from "../workspace/workspaceFilePaths";
 import { resolveWorkspaceRoot } from "../workspace/workspacePaths";
@@ -113,6 +114,107 @@ function ensureRgSuccess(result: RgResult): void {
   }
 }
 
+function toWorkspacePath(filePath: string): string {
+  return filePath.split(path.sep).join("/");
+}
+
+function isWithinWorkspace(workspaceRoot: string, candidatePath: string): boolean {
+  const relativePath = path.relative(workspaceRoot, candidatePath);
+  return relativePath === "" || (!relativePath.startsWith("..") && !path.isAbsolute(relativePath));
+}
+
+async function isSafeWorkspaceEntry(workspaceRoot: string, workspaceRelativePath: string): Promise<boolean> {
+  try {
+    const absolutePath = path.resolve(workspaceRoot, workspaceRelativePath);
+    const realAbsolutePath = await realpath(absolutePath);
+    return isWithinWorkspace(workspaceRoot, realAbsolutePath);
+  } catch {
+    return false;
+  }
+}
+
+async function listWorkspaceDirectories(workspaceRoot: string): Promise<string[]> {
+  const directories: string[] = [];
+
+  async function walk(relativeDirectoryPath: string): Promise<void> {
+    const absoluteDirectoryPath = path.join(workspaceRoot, relativeDirectoryPath);
+    const entries = await readdir(absoluteDirectoryPath, { withFileTypes: true });
+
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) {
+        continue;
+      }
+
+      const relativePath = toWorkspacePath(path.join(relativeDirectoryPath, entry.name));
+      if (!(await isSafeWorkspaceEntry(workspaceRoot, relativePath))) {
+        continue;
+      }
+
+      directories.push(relativePath);
+      await walk(relativePath);
+    }
+  }
+
+  await walk("");
+  return directories;
+}
+
+function escapeRegex(pattern: string): string {
+  return pattern.replace(/[|\\{}()[\]^$+?.]/g, "\\$&");
+}
+
+function globPatternToRegex(pattern: string): RegExp {
+  const normalizedPattern = toWorkspacePath(pattern);
+  let source = "";
+
+  for (let index = 0; index < normalizedPattern.length; index += 1) {
+    const character = normalizedPattern[index];
+    const nextCharacter = normalizedPattern[index + 1];
+
+    if (character === "*" && nextCharacter === "*") {
+      source += ".*";
+      index += 1;
+    } else if (character === "*") {
+      source += "[^/]*";
+    } else if (character === "?") {
+      source += "[^/]";
+    } else {
+      source += escapeRegex(character);
+    }
+  }
+
+  return new RegExp(`^${source}$`);
+}
+
+function matchesGlobPattern(workspaceRelativePath: string, pattern: string): boolean {
+  const normalizedPath = toWorkspacePath(workspaceRelativePath);
+  const regex = globPatternToRegex(pattern);
+
+  if (regex.test(normalizedPath)) {
+    return true;
+  }
+
+  if (!pattern.includes("/") && regex.test(path.posix.basename(normalizedPath))) {
+    return true;
+  }
+
+  return false;
+}
+
+async function filterSafeWorkspaceEntries(
+  workspaceRoot: string,
+  workspaceRelativePaths: string[],
+): Promise<string[]> {
+  const safetyChecks = await Promise.all(
+    workspaceRelativePaths.map(async (entryPath) => ({
+      entryPath,
+      isSafe: await isSafeWorkspaceEntry(workspaceRoot, entryPath),
+    })),
+  );
+
+  return safetyChecks.filter((check) => check.isSafe).map((check) => check.entryPath);
+}
+
 function truncateLines(content: string): { content: string; totalLines: number; truncated: boolean } {
   const lines = content.split(/\r?\n/);
   const totalLines = lines.length;
@@ -159,12 +261,18 @@ export async function readWorkspaceFile(input: ReadToolInput): Promise<ReadToolO
 export async function globWorkspace(input: GlobToolInput): Promise<GlobToolOutput> {
   const parsedInput = globToolInputSchema.parse(input);
   const workspaceRoot = await resolveWorkspaceRoot(parsedInput.workspaceRoot);
-  const result = await runRg(["--files", "--glob", parsedInput.pattern], workspaceRoot);
+  const result = await runRg(["--files"], workspaceRoot);
   ensureRgSuccess(result);
 
-  const paths = result.stdout
+  const filePaths = result.stdout
     .split(/\r?\n/)
     .filter(Boolean)
+    .map(toWorkspacePath);
+  const directoryPaths = await listWorkspaceDirectories(workspaceRoot);
+  const safePaths = await filterSafeWorkspaceEntries(workspaceRoot, [...filePaths, ...directoryPaths]);
+  const paths = Array.from(new Set(safePaths))
+    .filter((entryPath) => matchesGlobPattern(entryPath, parsedInput.pattern))
+    .sort((left, right) => left.localeCompare(right))
     .slice(0, MAX_SEARCH_RESULTS + 1);
 
   return globToolOutputSchema.parse({

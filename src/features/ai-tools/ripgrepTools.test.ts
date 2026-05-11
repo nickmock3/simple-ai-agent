@@ -77,6 +77,68 @@ describe("ripgrep tool services", () => {
     }
   });
 
+  it("lists files and directories including empty directories with stable ordering", async () => {
+    const root = makeWorkspace();
+    mkdirSync(path.join(root, "src/empty"), { recursive: true });
+    mkdirSync(path.join(root, "src/nested"), { recursive: true });
+    writeFileSync(path.join(root, "src/app.txt"), "text\n");
+    writeFileSync(path.join(root, "src/nested/file.txt"), "text\n");
+
+    try {
+      const result = await globWorkspace({ pattern: "src/**", workspaceRoot: root });
+
+      expect(result).toMatchObject({
+        limit: 10,
+        truncated: false,
+      });
+      expect(result.matches).toEqual([
+        "src/app.txt",
+        "src/empty",
+        "src/nested",
+        "src/nested/file.txt",
+      ]);
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("applies the glob pattern to both files and directories and truncates the combined result", async () => {
+    const root = makeWorkspace();
+    for (let index = 0; index < 6; index += 1) {
+      mkdirSync(path.join(root, `src/module-${index}`), { recursive: true });
+      writeFileSync(path.join(root, `src/file-${index}.txt`), "text\n");
+    }
+
+    try {
+      const result = await globWorkspace({ pattern: "src/*", workspaceRoot: root });
+
+      expect(result.matches).toHaveLength(10);
+      expect(result.limit).toBe(10);
+      expect(result.truncated).toBe(true);
+      expect(result.matches).toEqual([...result.matches].sort());
+      expect(result.matches.every((match) => match.startsWith("src/"))).toBe(true);
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("does not return symlinked directories that escape the workspace", async () => {
+    const root = makeWorkspace();
+    const outsideDir = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-tools-outside-dir-"));
+    writeFileSync(path.join(outsideDir, "outside.txt"), "outside\n");
+    symlinkSync(outsideDir, path.join(root, "src/outside-link"));
+
+    try {
+      const result = await globWorkspace({ pattern: "src/**", workspaceRoot: root });
+
+      expect(result.matches).not.toContain("src/outside-link");
+      expect(result.matches).not.toContain("src/outside-link/outside.txt");
+    } finally {
+      rmSync(outsideDir, { force: true, recursive: true });
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
   it("returns grep matches with path, line number, line text, and a 10 result limit", async () => {
     const root = makeWorkspace();
     for (let index = 0; index < 12; index += 1) {
