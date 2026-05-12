@@ -15,6 +15,18 @@ describe("WorkspaceBar", () => {
     expect(screen.getByText("ワークスペースを選択してください。")).toBeInTheDocument();
   });
 
+  it("keeps only meaningful header actions available", () => {
+    render(<App />);
+
+    expect(screen.getByRole("button", { name: "ワークスペースを開く" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "テンプレートを適用" })).toBeDisabled();
+    expect(screen.queryByLabelText("保存状態")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "ペイン表示を切り替え" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "表示設定" })).not.toBeInTheDocument();
+  });
+
   it("shows the selected workspace returned by the API", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ workspaceRoot: "/Users/ryo/project" }), {

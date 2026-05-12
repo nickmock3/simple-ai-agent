@@ -129,37 +129,24 @@ export function WorkspaceBar({
           </label>
         ) : null}
       </div>
-      <div className="workspace-actions">
-        <span className="save-indicator" aria-label="保存状態">
-          Saved
-        </span>
+      <div className="workspace-actions" aria-label="ワークスペース操作">
         <button
           type="button"
-          className="icon-action"
-          aria-label="ペイン表示を切り替え"
+          className="primary-action workspace-open-action"
+          disabled={isSelecting}
+          onClick={selectWorkspace}
         >
-          ||
+          {isSelecting ? "選択中..." : "ワークスペースを開く"}
         </button>
-        <button type="button" className="icon-action" aria-label="表示設定">
-          *
+        <button
+          type="button"
+          className="secondary-action workspace-template-action"
+          disabled={!workspaceRoot || isApplyingTemplate}
+          onClick={applyTemplate}
+        >
+          {isApplyingTemplate ? "適用中..." : "テンプレートを適用"}
         </button>
       </div>
-      <button
-        type="button"
-        className="primary-action workspace-open-action"
-        disabled={isSelecting}
-        onClick={selectWorkspace}
-      >
-        {isSelecting ? "選択中..." : "ワークスペースを開く"}
-      </button>
-      <button
-        type="button"
-        className="secondary-action workspace-template-action"
-        disabled={!workspaceRoot || isApplyingTemplate}
-        onClick={applyTemplate}
-      >
-        {isApplyingTemplate ? "適用中..." : "テンプレートを適用"}
-      </button>
     </header>
   );
 }

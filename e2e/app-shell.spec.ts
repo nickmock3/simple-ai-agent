@@ -41,13 +41,59 @@ test("uses a light IDE chrome with a dark editor surface", async ({ page }) => {
     };
   });
 
-  expect(visualShell.topBar.height).toBeLessThanOrEqual(84);
+  expect(visualShell.topBar.height).toBeLessThanOrEqual(54);
   expect(visualShell.layout.backgroundColor).toBe("rgb(226, 231, 238)");
   expect(visualShell.fileTreePane.backgroundColor).toBe("rgb(250, 251, 253)");
   expect(visualShell.editorSurface.backgroundColor).toBe("rgb(9, 17, 31)");
   expect(visualShell.editorSurface.borderRadius).toBe("6px");
   expect(visualShell.chatPane.backgroundColor).toBe("rgb(255, 255, 255)");
   expect(visualShell.chatPane.width).toBeGreaterThan(340);
+});
+
+test("keeps header actions readable at a narrow width", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto("/");
+
+  const headerLayout = await page.evaluate(() => {
+    const header = document.querySelector(".workspace-bar");
+    const summary = document.querySelector(".workspace-summary");
+    const actions = document.querySelector(".workspace-actions");
+    const openButton = document.querySelector(".workspace-open-action");
+    const templateButton = document.querySelector(".workspace-template-action");
+
+    for (const element of [header, summary, actions, openButton, templateButton]) {
+      if (!(element instanceof HTMLElement)) {
+        throw new Error("Missing header element");
+      }
+    }
+
+    const summaryRect = summary.getBoundingClientRect();
+    const actionsRect = actions.getBoundingClientRect();
+    const openButtonRect = openButton.getBoundingClientRect();
+    const templateButtonRect = templateButton.getBoundingClientRect();
+
+    return {
+      actionsInsideHeader:
+        actionsRect.right <= header.getBoundingClientRect().right &&
+        actionsRect.left >= header.getBoundingClientRect().left,
+      buttonsDoNotOverlap:
+        openButtonRect.right <= templateButtonRect.left ||
+        openButtonRect.bottom <= templateButtonRect.top ||
+        templateButtonRect.right <= openButtonRect.left ||
+        templateButtonRect.bottom <= openButtonRect.top,
+      summaryActionsDoNotOverlap:
+        summaryRect.right <= actionsRect.left ||
+        summaryRect.bottom <= actionsRect.top ||
+        actionsRect.right <= summaryRect.left ||
+        actionsRect.bottom <= summaryRect.top,
+    };
+  });
+
+  expect(headerLayout).toEqual({
+    actionsInsideHeader: true,
+    buttonsDoNotOverlap: true,
+    summaryActionsDoNotOverlap: true,
+  });
 });
 
 test("keeps file tree, editor, and chat scrolling independent inside the viewport", async ({
