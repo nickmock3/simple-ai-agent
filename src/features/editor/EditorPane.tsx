@@ -16,6 +16,7 @@ type EditorPaneProps = {
   refreshKey?: number;
   workspaceRoot: string | null;
   selectedPath: string | null;
+  wrapLines?: boolean;
 };
 
 type EditorTab = {
@@ -52,6 +53,7 @@ export function EditorPane({
   refreshKey = 0,
   workspaceRoot,
   selectedPath,
+  wrapLines = true,
 }: EditorPaneProps) {
   const [tabs, setTabs] = useState<EditorTab[]>([]);
   const [activePath, setActivePath] = useState<string | null>(null);
@@ -74,8 +76,8 @@ export function EditorPane({
   const isDirty = activeTab ? activeTab.content !== activeTab.savedContent : false;
   const characterCount = activeTab?.content.length ?? 0;
   const editorExtensions = useMemo(
-    () => [EditorView.lineWrapping, ...extensionsForPath(activeTab?.path ?? null)],
-    [activeTab?.path],
+    () => [...(wrapLines ? [EditorView.lineWrapping] : []), ...extensionsForPath(activeTab?.path ?? null)],
+    [activeTab?.path, wrapLines],
   );
 
   async function loadFile(root: string, path: string, signal: AbortSignal) {

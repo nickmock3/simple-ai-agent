@@ -23,13 +23,14 @@ import {
   type EditProposal,
 } from "./conversationSchemas";
 import type { ToolActivitySummary } from "./toolActivity";
-import { z } from "zod";
+import type { SelectedModel } from "../settings/settingsStorage";
 
 export type AppliedEditProposal = Pick<EditProposal, "operation" | "path">;
 
 type ChatPaneProps = {
   appendedTextRequest?: { id: number; text: string } | null;
   dirtyPaths?: string[];
+  modelSelection?: SelectedModel | null;
   onAppliedEdit?: (proposal: AppliedEditProposal) => void;
   workspaceRoot: string | null;
 };
@@ -37,31 +38,6 @@ type ChatPaneProps = {
 type AgentRunState = "idle" | "running" | "failed";
 
 const TOOL_COMPLETION_FEEDBACK_DURATION_MS = 1400;
-
-const llmProviderListResponseSchema = z.object({
-  providers: z.array(
-    z.object({
-      displayName: z.string(),
-      id: z.string(),
-      models: z.array(
-        z.object({
-          available: z.boolean(),
-          displayName: z.string(),
-          id: z.string(),
-          supportsTools: z.boolean(),
-          unavailableReason: z.string().optional(),
-        }),
-      ),
-    }),
-  ),
-});
-
-type LlmProviderChoice = z.infer<typeof llmProviderListResponseSchema>["providers"][number];
-
-type SelectedModel = {
-  modelId: string;
-  providerId: string;
-};
 
 function toolActivityStatusLabel(status: ToolActivitySummary["status"]) {
   if (status === "running") {
@@ -121,14 +97,6 @@ async function createNewConversation(workspaceRoot: string): Promise<Conversatio
     throw new Error("新規会話の作成に失敗しました。");
   }
   return (await response.json()).conversation;
-}
-
-async function fetchLlmProviderChoices() {
-  const response = await fetch("/api/llm/providers");
-  if (!response.ok) {
-    throw new Error("LLMモデル一覧の読み込みに失敗しました。");
-  }
-  return llmProviderListResponseSchema.parse(await response.json()).providers;
 }
 
 async function sendChatMessage(
@@ -239,6 +207,7 @@ async function touchConversation(workspaceRoot: string, conversationId: string) 
 export function ChatPane({
   appendedTextRequest,
   dirtyPaths = [],
+  modelSelection = null,
   onAppliedEdit,
   workspaceRoot,
 }: ChatPaneProps) {
@@ -249,8 +218,6 @@ export function ChatPane({
   const [agentRunState, setAgentRunState] = useState<AgentRunState>("idle");
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [llmProviders, setLlmProviders] = useState<LlmProviderChoice[]>([]);
-  const [selectedModelValue, setSelectedModelValue] = useState("");
   const [streamAssistantContent, setStreamAssistantContent] = useState("");
   const [streamToolActivities, setStreamToolActivities] = useState<ToolActivitySummary[]>([]);
   const [completedToolFeedbackIds, setCompletedToolFeedbackIds] = useState<Set<string>>(() => new Set());
@@ -357,42 +324,6 @@ export function ChatPane({
     historyDialogRef.current?.focus();
   }, [isHistoryOpen]);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLlmProviders([]);
-    setSelectedModelValue("");
-
-    if (!workspaceRoot) {
-      return;
-    }
-
-    fetchLlmProviderChoices()
-      .then((providers) => {
-        if (cancelled) {
-          return;
-        }
-        setLlmProviders(providers);
-        const firstAvailable = providers
-          .flatMap((provider) =>
-            provider.models.map((model) => ({
-              model,
-              value: `${provider.id}:${model.id}`,
-            })),
-          )
-          .find((item) => item.model.available);
-        setSelectedModelValue(firstAvailable?.value ?? "");
-      })
-      .catch((nextError: unknown) => {
-        if (!cancelled) {
-          setError(nextError instanceof Error ? nextError.message : "LLMモデル一覧の読み込みに失敗しました。");
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [workspaceRoot]);
-
   const statusLabel = useMemo(() => {
     if (!workspaceRoot) {
       return "待機中";
@@ -462,21 +393,12 @@ export function ChatPane({
     setStreamAssistantContent("");
     setStreamToolActivities([]);
     clearCompletionFeedback();
-    const selectedModel = selectedModelValue
-      ? (() => {
-          const separatorIndex = selectedModelValue.indexOf(":");
-          return {
-            modelId: selectedModelValue.slice(separatorIndex + 1),
-            providerId: selectedModelValue.slice(0, separatorIndex),
-          };
-        })()
-      : null;
     try {
       const updated = await sendChatMessage(
         workspaceRoot,
         activeConversation?.id,
         content,
-        selectedModel,
+        modelSelection,
         {
           onTextDelta: (text) => {
             setStreamAssistantContent((current) => `${current}${text}`);
@@ -735,24 +657,6 @@ export function ChatPane({
   const orphanEditProposals =
     activeConversation && lastAssistantMessageId() === undefined ? activeConversation.editProposals : [];
   const shouldShowAgentRunningMessage = agentRunState === "running";
-  const selectedModel = llmProviders
-    .flatMap((provider) =>
-      provider.models.map((model) => ({
-        model,
-        provider,
-        value: `${provider.id}:${model.id}`,
-      })),
-    )
-    .find((item) => item.value === selectedModelValue);
-  const unavailableModels = llmProviders.flatMap((provider) =>
-    provider.models
-      .filter((model) => !model.available && model.unavailableReason)
-      .map((model) => ({
-        id: `${provider.id}:${model.id}`,
-        reason: model.unavailableReason,
-      })),
-  );
-
   return (
     <aside className="pane chat-pane" aria-label="AIチャット">
       <div className="pane-heading">
@@ -885,31 +789,9 @@ export function ChatPane({
           value={draft}
         />
         <div className="chat-form-footer">
-          <label className="model-selector">
-            <span>Model</span>
-            <select
-              aria-label="LLMモデル"
-              disabled={!workspaceRoot || agentRunState === "running" || llmProviders.length === 0}
-              onChange={(event) => setSelectedModelValue(event.target.value)}
-              value={selectedModelValue}
-            >
-              {llmProviders.length === 0 ? <option value="">モデルなし</option> : null}
-              {llmProviders.map((provider) => (
-                <optgroup key={provider.id} label={provider.displayName}>
-                  {provider.models.map((model) => (
-                    <option
-                      disabled={!model.available}
-                      key={`${provider.id}:${model.id}`}
-                      value={`${provider.id}:${model.id}`}
-                    >
-                      {provider.displayName} / {model.displayName}
-                      {!model.available ? " (利用不可)" : ""}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
+          <span className="chat-selected-model">
+            {modelSelection ? `${modelSelection.providerId}/${modelSelection.modelId}` : "モデル未選択"}
+          </span>
           <button
             className="send-action"
             disabled={!workspaceRoot || isLoading || draft.trim() === ""}
@@ -921,15 +803,8 @@ export function ChatPane({
         </div>
       </form>
       <div className="chat-disclaimer">
-        <span>{selectedModel ? `${selectedModel.provider.id}/${selectedModel.model.id}` : "モデル未選択"}</span>
+        <span>{modelSelection ? `${modelSelection.providerId}/${modelSelection.modelId}` : "モデル未選択"}</span>
       </div>
-      {unavailableModels.length > 0 ? (
-        <div className="model-unavailable-reasons" aria-label="利用できないモデル">
-          {unavailableModels.map((item) => (
-            <p key={item.id}>{item.reason}</p>
-          ))}
-        </div>
-      ) : null}
     </aside>
   );
 }

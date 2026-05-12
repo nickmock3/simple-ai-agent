@@ -149,7 +149,7 @@ button {
 
 .manual-workspace-field input,
 .filter-field input,
-.model-selector select,
+.settings-field select,
 .chat-form textarea {
   width: 100%;
   border: 1px solid #d8dee8;
@@ -160,7 +160,7 @@ button {
 
 .manual-workspace-field input,
 .filter-field input,
-.model-selector select {
+.settings-field select {
   padding: 8px 10px;
 }
 
@@ -376,6 +376,19 @@ button {
 
 .file-tree-scroll-area {
   padding-right: 2px;
+}
+
+.file-tree-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #e2e7ee;
+}
+
+.settings-trigger {
+  width: 32px;
+  height: 32px;
 }
 
 .file-tree-row {
@@ -711,6 +724,80 @@ button {
   place-items: start end;
   background: rgba(17, 24, 39, 0.24);
   padding: 72px 18px 18px;
+}
+
+.settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: rgba(17, 24, 39, 0.28);
+  padding: 18px;
+}
+
+.settings-dialog {
+  display: grid;
+  gap: 14px;
+  width: min(480px, calc(100vw - 36px));
+  max-height: min(680px, calc(100vh - 36px));
+  overflow: auto;
+  border: 1px solid #d8dee8;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 24px 54px rgba(17, 24, 39, 0.2);
+  padding: 16px;
+  outline: none;
+}
+
+.settings-dialog-heading,
+.settings-section {
+  display: grid;
+  gap: 10px;
+}
+
+.settings-dialog-heading {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.settings-dialog-heading h2,
+.settings-section h3 {
+  margin: 0;
+  color: #111827;
+}
+
+.settings-dialog-heading h2 {
+  font-size: 1rem;
+}
+
+.settings-section {
+  padding-top: 12px;
+  border-top: 1px solid #e2e7ee;
+}
+
+.settings-section h3 {
+  font-size: 0.86rem;
+}
+
+.settings-field {
+  display: grid;
+  gap: 6px;
+  color: #344154;
+  font-size: 0.82rem;
+}
+
+.settings-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #273244;
+  font-size: 0.86rem;
+}
+
+.settings-check input {
+  width: 16px;
+  height: 16px;
 }
 
 .conversation-history-dialog {
@@ -1174,18 +1261,13 @@ button {
   min-width: 0;
 }
 
-.model-selector {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: min(100%, 220px);
-}
-
-.model-selector select {
+.chat-selected-model {
   min-width: 0;
-  max-width: 240px;
-  padding: 6px 8px;
+  overflow: hidden;
+  color: #697386;
   font-size: 0.78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .send-action {
@@ -1232,7 +1314,7 @@ button {
 .chat-form textarea:disabled,
 .filter-field input:disabled,
 .icon-action:disabled,
-.model-selector select:disabled {
+.settings-field select:disabled {
   opacity: 0.58;
 }
 

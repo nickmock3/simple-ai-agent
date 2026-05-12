@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 
@@ -20,9 +21,19 @@ vi.mock("../features/workspace/WorkspaceBar", () => ({
 }));
 
 vi.mock("../features/file-tree/FileTreePane", () => ({
-  FileTreePane: ({ refreshKey }: { refreshKey: number }) => (
+  FileTreePane: ({
+    footer,
+    refreshKey,
+    showNoisyDirectories,
+  }: {
+    footer?: ReactNode;
+    refreshKey: number;
+    showNoisyDirectories?: boolean;
+  }) => (
     <aside aria-label="ファイルツリー">
       <span>file tree refresh {refreshKey}</span>
+      <span>show noisy {showNoisyDirectories ? "yes" : "no"}</span>
+      {footer}
     </aside>
   ),
 }));
@@ -30,10 +41,13 @@ vi.mock("../features/file-tree/FileTreePane", () => ({
 vi.mock("../features/editor/EditorPane", () => ({
   EditorPane: ({
     onSendSelectionToChat,
+    wrapLines,
   }: {
     onSendSelectionToChat?: (text: string) => void;
+    wrapLines?: boolean;
   }) => (
     <section aria-label="テキストエディター">
+      <span>wrap lines {wrapLines ? "yes" : "no"}</span>
       <button type="button" onClick={() => onSendSelectionToChat?.("selected editor text")}>
         選択範囲をチャットへ送る
       </button>
@@ -44,13 +58,16 @@ vi.mock("../features/editor/EditorPane", () => ({
 vi.mock("../features/ai-chat/ChatPane", () => ({
   ChatPane: ({
     appendedTextRequest,
+    modelSelection,
     onAppliedEdit,
   }: {
     appendedTextRequest?: { id: number; text: string } | null;
+    modelSelection?: { modelId: string; providerId: string } | null;
     onAppliedEdit?: (proposal: { operation: "create" | "createDirectory" | "edit"; path: string }) => void;
   }) => (
     <aside aria-label="AIチャット">
       <span>appended text {appendedTextRequest?.text ?? "none"}</span>
+      <span>chat model {modelSelection ? `${modelSelection.providerId}/${modelSelection.modelId}` : "none"}</span>
       <button
         type="button"
         onClick={() => onAppliedEdit?.({ operation: "create", path: "docs/new.md" })}
@@ -60,6 +77,53 @@ vi.mock("../features/ai-chat/ChatPane", () => ({
     </aside>
   ),
 }));
+
+function providerResponse() {
+  return new Response(
+    JSON.stringify({
+      providers: [
+        {
+          displayName: "DeepSeek",
+          id: "deepseek",
+          models: [
+            {
+              available: true,
+              displayName: "DeepSeek V4 Pro",
+              id: "deepseek-v4-pro",
+              supportsTools: true,
+            },
+          ],
+        },
+        {
+          displayName: "OpenAI",
+          id: "openai",
+          models: [
+            {
+              available: true,
+              displayName: "GPT 5.4 Mini",
+              id: "gpt-5.4-mini",
+              supportsTools: true,
+            },
+          ],
+        },
+        {
+          displayName: "Gemini",
+          id: "gemini",
+          models: [
+            {
+              available: false,
+              displayName: "Gemini 3.1 Flash Lite",
+              id: "gemini-3.1-flash-lite",
+              supportsTools: true,
+              unavailableReason: "Gemini のAPIキーが未設定です。",
+            },
+          ],
+        },
+      ],
+    }),
+    { headers: { "Content-Type": "application/json" }, status: 200 },
+  );
+}
 
 describe("App", () => {
   beforeEach(() => {
@@ -82,6 +146,7 @@ describe("App", () => {
   });
 
   it("saves a selected workspace root to localStorage", () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(providerResponse());
     render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: "ワークスペースを開く" }));
@@ -134,6 +199,7 @@ describe("App", () => {
   });
 
   it("refreshes the file tree after an AI create proposal is applied", () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(providerResponse());
     render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: "ワークスペースを開く" }));
@@ -151,6 +217,59 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "選択範囲をチャットへ送る" }));
 
     expect(screen.getByText("appended text selected editor text")).toBeInTheDocument();
+  });
+
+  it("opens settings from the file tree footer, persists UI settings, and passes model selection to chat", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(providerResponse());
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "ワークスペースを開く" }));
+    fireEvent.click(screen.getByRole("button", { name: "設定を開く" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "設定" });
+    const modelSelect = await screen.findByLabelText("LLMモデル");
+    fireEvent.change(modelSelect, { target: { value: "openai:gpt-5.4-mini" } });
+    fireEvent.click(screen.getByLabelText("エディターの行を折り返す"));
+    fireEvent.click(screen.getByLabelText("ノイズディレクトリを表示する"));
+
+    expect(screen.getByRole("option", { name: /Gemini 3.1 Flash Lite/ })).toBeDisabled();
+    expect(screen.getByText("Gemini のAPIキーが未設定です。")).toBeInTheDocument();
+    expect(screen.getByText("chat model openai/gpt-5.4-mini")).toBeInTheDocument();
+    expect(screen.getByText("wrap lines no")).toBeInTheDocument();
+    expect(screen.getByText("show noisy yes")).toBeInTheDocument();
+    expect(localStorage.getItem("simple-ai-agent:user-settings:v1")).toContain("gpt-5.4-mini");
+
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "設定" })).not.toBeInTheDocument();
+    });
+  });
+
+  it("does not restore the last workspace when the setting is disabled", () => {
+    localStorage.setItem("simple-ai-agent:last-workspace-root", "/tmp/stored-workspace");
+    localStorage.setItem(
+      "simple-ai-agent:user-settings:v1",
+      JSON.stringify({
+        restoreLastWorkspace: false,
+        showNoisyDirectories: false,
+        wrapEditorLines: true,
+      }),
+    );
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(providerResponse());
+
+    render(<App />);
+
+    expect(screen.getByText("workspace none")).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalledWith("/api/workspace/validate", expect.anything());
+  });
+
+  it("falls back to safe default settings when saved settings are invalid", () => {
+    localStorage.setItem("simple-ai-agent:user-settings:v1", "{bad json");
+
+    render(<App />);
+
+    expect(screen.getByText("wrap lines yes")).toBeInTheDocument();
+    expect(screen.getByText("show noisy no")).toBeInTheDocument();
   });
 
   it("resizes the editor and chat panes by dragging the divider and resets them", () => {

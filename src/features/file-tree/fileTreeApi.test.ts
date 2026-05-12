@@ -4,11 +4,14 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createFileTreeApiHandler } from "./fileTreeApi";
 
-function makeRequest(workspaceRoot: string, filter = "") {
+function makeRequest(workspaceRoot: string, filter = "", includeNoisyDirectories = false) {
   const url = new URL("http://localhost/api/files/tree");
   url.searchParams.set("workspaceRoot", workspaceRoot);
   if (filter) {
     url.searchParams.set("filter", filter);
+  }
+  if (includeNoisyDirectories) {
+    url.searchParams.set("includeNoisyDirectories", "true");
   }
   return new Request(url);
 }
@@ -52,6 +55,26 @@ describe("file tree API", () => {
       expect(response.status).toBe(200);
       expect(body.items).toHaveLength(100);
       expect(body.truncated).toBe(true);
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("includes noisy directories when explicitly requested", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-tree-"));
+    mkdirSync(path.join(root, "node_modules/pkg"), { recursive: true });
+    writeFileSync(path.join(root, "node_modules/pkg/index.js"), "included");
+
+    try {
+      const response = await createFileTreeApiHandler()(makeRequest(root, "", true));
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.items).toEqual([
+        { kind: "directory", path: "node_modules" },
+        { kind: "directory", path: "node_modules/pkg" },
+        { kind: "file", path: "node_modules/pkg/index.js" },
+      ]);
     } finally {
       rmSync(root, { force: true, recursive: true });
     }

@@ -6,6 +6,7 @@ import { resolveWorkspaceRoot } from "../workspace/workspacePaths";
 
 const fileTreeQuerySchema = z.object({
   filter: z.string().trim().optional().default(""),
+  includeNoisyDirectories: z.boolean().optional().default(false),
   workspaceRoot: z.string().min(1),
 });
 
@@ -43,6 +44,7 @@ async function walkDirectory(
   absoluteDirectoryPath: string,
   relativeDirectoryPath: string,
   filter: string,
+  includeNoisyDirectories: boolean,
   remainingItems: number,
 ): Promise<DirectoryWalkResult> {
   if (remainingItems <= 0) {
@@ -65,7 +67,7 @@ async function walkDirectory(
       continue;
     }
 
-    if (entry.isDirectory() && noisyDirectoryNames.has(entry.name)) {
+    if (!includeNoisyDirectories && entry.isDirectory() && noisyDirectoryNames.has(entry.name)) {
       continue;
     }
 
@@ -78,6 +80,7 @@ async function walkDirectory(
         childAbsolutePath,
         childRelativePath,
         filter,
+        includeNoisyDirectories,
         remainingItems - items.length,
       );
       const shouldIncludeDirectory =
@@ -123,6 +126,7 @@ export function createFileTreeApiHandler() {
 
     const parsedQuery = fileTreeQuerySchema.safeParse({
       filter: new URL(request.url).searchParams.get("filter") ?? "",
+      includeNoisyDirectories: new URL(request.url).searchParams.get("includeNoisyDirectories") === "true",
       workspaceRoot: new URL(request.url).searchParams.get("workspaceRoot") ?? "",
     });
 
@@ -134,7 +138,13 @@ export function createFileTreeApiHandler() {
       const workspaceRoot = await resolveWorkspaceRoot(parsedQuery.data.workspaceRoot);
 
       const filter = normalizeFilter(parsedQuery.data.filter);
-      const walkResult = await walkDirectory(workspaceRoot, "", filter, 100);
+      const walkResult = await walkDirectory(
+        workspaceRoot,
+        "",
+        filter,
+        parsedQuery.data.includeNoisyDirectories,
+        100,
+      );
 
       return jsonResponse(
         {

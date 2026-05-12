@@ -9,6 +9,15 @@ import {
 import { ChatPane, type AppliedEditProposal } from "../features/ai-chat/ChatPane";
 import { EditorPane } from "../features/editor/EditorPane";
 import { FileTreePane } from "../features/file-tree/FileTreePane";
+import { SettingsDialog } from "../features/settings/SettingsDialog";
+import {
+  llmProviderListResponseSchema,
+  normalizeUserSettings,
+  readUserSettings,
+  writeUserSettings,
+  type LlmProviderChoice,
+  type UserSettings,
+} from "../features/settings/settingsStorage";
 import { WorkspaceBar } from "../features/workspace/WorkspaceBar";
 import { workspaceSelectSuccessSchema } from "../features/workspace/workspaceSchemas";
 
@@ -57,6 +66,10 @@ function clearStoredWorkspaceRoot() {
 }
 
 export function App() {
+  const [settings, setSettings] = useState<UserSettings>(() => readUserSettings());
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [llmProviders, setLlmProviders] = useState<LlmProviderChoice[]>([]);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [dirtyPaths, setDirtyPaths] = useState<string[]>([]);
@@ -69,6 +82,49 @@ export function App() {
   const resizeDragStateRef = useRef<ResizeDragState | null>(null);
 
   useEffect(() => {
+    writeUserSettings(settings);
+  }, [settings]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLlmProviders([]);
+    setSettingsError(null);
+
+    if (!workspaceRoot) {
+      setSettings((current) => normalizeUserSettings(current, []));
+      return;
+    }
+
+    fetch("/api/llm/providers")
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error("LLMモデル一覧の読み込みに失敗しました。");
+        }
+        return llmProviderListResponseSchema.parse(await response.json()).providers;
+      })
+      .then((providers) => {
+        if (cancelled) {
+          return;
+        }
+        setLlmProviders(providers);
+        setSettings((current) => normalizeUserSettings(current, providers));
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setSettingsError(error instanceof Error ? error.message : "LLMモデル一覧の読み込みに失敗しました。");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceRoot]);
+
+  useEffect(() => {
+    if (!settings.restoreLastWorkspace) {
+      return;
+    }
+
     const storedWorkspaceRoot = readStoredWorkspaceRoot();
 
     if (!storedWorkspaceRoot) {
@@ -121,7 +177,7 @@ export function App() {
     return () => {
       isActive = false;
     };
-  }, []);
+  }, [settings.restoreLastWorkspace]);
 
   const handleDirtyStateChange = useCallback((path: string | null, isDirty: boolean) => {
     setDirtyPaths(path && isDirty ? [path] : []);
@@ -327,8 +383,21 @@ export function App() {
         />
         <FileTreePane
           dirtyPaths={dirtyPaths}
+          footer={
+            <SettingsDialog
+              errorMessage={settingsError}
+              isOpen={isSettingsOpen}
+              isWorkspaceOpen={workspaceRoot !== null}
+              llmProviders={llmProviders}
+              onClose={() => setIsSettingsOpen(false)}
+              onOpen={() => setIsSettingsOpen(true)}
+              onSettingsChange={setSettings}
+              settings={settings}
+            />
+          }
           onFileOperation={handleFileOperation}
           refreshKey={fileTreeRefreshKey}
+          showNoisyDirectories={settings.showNoisyDirectories}
           workspaceRoot={workspaceRoot}
           selectedPath={selectedPath}
           onFileSelected={(path) => {
@@ -337,6 +406,7 @@ export function App() {
           }}
         />
         <EditorPane
+          wrapLines={settings.wrapEditorLines}
           onActivePathChange={setSelectedPath}
           onDirtyStateChange={handleDirtyStateChange}
           onSendSelectionToChat={handleSendEditorSelectionToChat}
@@ -347,6 +417,7 @@ export function App() {
         <ChatPane
           appendedTextRequest={chatAppendRequest}
           dirtyPaths={dirtyPaths}
+          modelSelection={settings.modelSelection}
           onAppliedEdit={handleAppliedEdit}
           workspaceRoot={workspaceRoot}
         />

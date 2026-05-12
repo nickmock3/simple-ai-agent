@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { FiSearch, FiX } from "react-icons/fi";
 import { z } from "zod";
 
@@ -41,8 +41,10 @@ type FileOperationEvent =
 
 type FileTreePaneProps = {
   dirtyPaths?: string[];
+  footer?: ReactNode;
   onFileOperation?: (operation: FileOperationEvent) => void;
   refreshKey?: number;
+  showNoisyDirectories?: boolean;
   workspaceRoot: string | null;
   selectedPath: string | null;
   onFileSelected(path: string): void;
@@ -167,8 +169,10 @@ function flattenVisibleTree(
 
 export function FileTreePane({
   dirtyPaths = [],
+  footer,
   onFileOperation,
   refreshKey: externalRefreshKey = 0,
+  showNoisyDirectories = false,
   workspaceRoot,
   selectedPath,
   onFileSelected,
@@ -202,6 +206,9 @@ export function FileTreePane({
     url.searchParams.set("workspaceRoot", workspaceRoot);
     if (filter.trim()) {
       url.searchParams.set("filter", filter.trim());
+    }
+    if (showNoisyDirectories) {
+      url.searchParams.set("includeNoisyDirectories", "true");
     }
 
     setIsLoading(true);
@@ -242,7 +249,7 @@ export function FileTreePane({
       });
 
     return () => abortController.abort();
-  }, [externalRefreshKey, filter, internalRefreshKey, workspaceRoot]);
+  }, [externalRefreshKey, filter, internalRefreshKey, showNoisyDirectories, workspaceRoot]);
 
   useEffect(() => {
     setCollapsedDirectories(new Set());
@@ -707,6 +714,7 @@ export function FileTreePane({
           })}
         </ul>
       </div>
+      {footer}
     </aside>
   );
 }

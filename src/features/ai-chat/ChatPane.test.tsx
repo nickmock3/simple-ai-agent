@@ -2,28 +2,6 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatPane } from "./ChatPane";
 
-function modelProviderResponse() {
-  return new Response(
-    JSON.stringify({
-      providers: [
-        {
-          displayName: "DeepSeek",
-          id: "deepseek",
-          models: [
-            {
-              available: true,
-              displayName: "DeepSeek V4 Pro",
-              id: "deepseek-v4-pro",
-              supportsTools: true,
-            },
-          ],
-        },
-      ],
-    }),
-    { headers: { "content-type": "application/json" }, status: 200 },
-  );
-}
-
 describe("ChatPane", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -119,7 +97,6 @@ describe("ChatPane", () => {
           { headers: { "content-type": "application/json" }, status: 200 },
         ),
       )
-      .mockResolvedValueOnce(modelProviderResponse())
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -197,7 +174,6 @@ describe("ChatPane", () => {
           { headers: { "content-type": "application/json" }, status: 200 },
         ),
       )
-      .mockResolvedValueOnce(modelProviderResponse())
       .mockResolvedValueOnce(new Response(JSON.stringify({ conversation: secondConversation }), {
         headers: { "content-type": "application/json" },
         status: 200,
@@ -241,8 +217,7 @@ describe("ChatPane", () => {
           JSON.stringify({ activeConversation: null, conversations: [], errors: [] }),
           { headers: { "content-type": "application/json" }, status: 200 },
         ),
-      )
-      .mockResolvedValueOnce(modelProviderResponse());
+      );
 
     render(<ChatPane workspaceRoot="/tmp/workspace" />);
 
@@ -262,7 +237,6 @@ describe("ChatPane", () => {
           { headers: { "content-type": "application/json" }, status: 200 },
         ),
       )
-      .mockResolvedValueOnce(modelProviderResponse())
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -294,7 +268,12 @@ describe("ChatPane", () => {
         ),
       );
 
-    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+    render(
+      <ChatPane
+        modelSelection={{ modelId: "deepseek-v4-pro", providerId: "deepseek" }}
+        workspaceRoot="/tmp/workspace"
+      />,
+    );
 
     fireEvent.change(await screen.findByPlaceholderText("ワークスペースについて質問"), {
       target: { value: "質問です" },
@@ -317,58 +296,12 @@ describe("ChatPane", () => {
     });
   });
 
-  it("loads model choices, disables unavailable models, and sends the selected model on the next message", async () => {
+  it("sends the externally selected model on the next message", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({ activeConversation: null, conversations: [], errors: [] }),
-          { headers: { "content-type": "application/json" }, status: 200 },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            providers: [
-              {
-                displayName: "DeepSeek",
-                id: "deepseek",
-                models: [
-                  {
-                    available: true,
-                    displayName: "DeepSeek V4 Pro",
-                    id: "deepseek-v4-pro",
-                    supportsTools: true,
-                  },
-                ],
-              },
-              {
-                displayName: "OpenAI",
-                id: "openai",
-                models: [
-                  {
-                    available: true,
-                    displayName: "GPT 5.4 Mini",
-                    id: "gpt-5.4-mini",
-                    supportsTools: true,
-                  },
-                ],
-              },
-              {
-                displayName: "Gemini",
-                id: "gemini",
-                models: [
-                  {
-                    available: false,
-                    displayName: "Gemini 3.1 Flash Lite",
-                    id: "gemini-3.1-flash-lite",
-                    supportsTools: true,
-                    unavailableReason: "Gemini のAPIキーが未設定です。",
-                  },
-                ],
-              },
-            ],
-          }),
           { headers: { "content-type": "application/json" }, status: 200 },
         ),
       )
@@ -397,18 +330,21 @@ describe("ChatPane", () => {
         ),
       );
 
-    render(<ChatPane workspaceRoot="/tmp/workspace" />);
-
-    const modelSelect = await screen.findByLabelText("LLMモデル");
-    expect(modelSelect).toHaveValue("deepseek:deepseek-v4-pro");
-    fireEvent.change(modelSelect, { target: { value: "openai:gpt-5.4-mini" } });
-    expect(screen.getByRole("option", { name: /Gemini 3.1 Flash Lite/ })).toBeDisabled();
-    expect(screen.getByText("Gemini のAPIキーが未設定です。")).toBeInTheDocument();
+    render(
+      <ChatPane
+        modelSelection={{ modelId: "gpt-5.4-mini", providerId: "openai" }}
+        workspaceRoot="/tmp/workspace"
+      />,
+    );
 
     fireEvent.change(screen.getByPlaceholderText("ワークスペースについて質問"), {
       target: { value: "モデル指定" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    const sendButton = screen.getByRole("button", { name: "送信" });
+    await waitFor(() => {
+      expect(sendButton).not.toBeDisabled();
+    });
+    fireEvent.click(sendButton);
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenLastCalledWith("/api/chat/messages", {
@@ -461,7 +397,6 @@ describe("ChatPane", () => {
           { headers: { "content-type": "application/json" }, status: 200 },
         ),
       )
-      .mockResolvedValueOnce(modelProviderResponse())
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -487,9 +422,13 @@ describe("ChatPane", () => {
         ),
       );
 
-    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+    render(
+      <ChatPane
+        modelSelection={{ modelId: "deepseek-v4-pro", providerId: "deepseek" }}
+        workspaceRoot="/tmp/workspace"
+      />,
+    );
 
-    await screen.findByLabelText("LLMモデル");
     const input = await screen.findByPlaceholderText("ワークスペースについて質問");
     fireEvent.change(input, { target: { value: "キーボード送信" } });
     fireEvent.keyDown(input, { key: "Enter", metaKey: true });
@@ -519,12 +458,10 @@ describe("ChatPane", () => {
           JSON.stringify({ activeConversation: null, conversations: [], errors: [] }),
           { headers: { "content-type": "application/json" }, status: 200 },
         ),
-      )
-      .mockResolvedValueOnce(modelProviderResponse());
+      );
 
     render(<ChatPane workspaceRoot="/tmp/workspace" />);
 
-    await screen.findByLabelText("LLMモデル");
     const input = await screen.findByPlaceholderText("ワークスペースについて質問") as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: "このコードを説明:\n" } });
     input.setSelectionRange("このコードを説明:\n".length, "このコードを説明:\n".length);
@@ -536,7 +473,7 @@ describe("ChatPane", () => {
     });
 
     expect(input).toHaveValue("このコードを説明:\nconst value = 1;\nconsole.log(value);");
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("appends selected editor text requests to the composer without submitting", async () => {
@@ -547,8 +484,7 @@ describe("ChatPane", () => {
           JSON.stringify({ activeConversation: null, conversations: [], errors: [] }),
           { headers: { "content-type": "application/json" }, status: 200 },
         ),
-      )
-      .mockResolvedValueOnce(modelProviderResponse());
+      );
 
     const { rerender } = render(
       <ChatPane
@@ -557,7 +493,6 @@ describe("ChatPane", () => {
       />,
     );
 
-    await screen.findByLabelText("LLMモデル");
     const input = await screen.findByPlaceholderText("ワークスペースについて質問");
     expect(input).toHaveValue("const value = 1;");
 
@@ -569,7 +504,7 @@ describe("ChatPane", () => {
     );
 
     expect(input).toHaveValue("const value = 1;\nconsole.log(value);");
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("renders streamed tool activity while the agent is still responding", async () => {
@@ -649,7 +584,6 @@ describe("ChatPane", () => {
           { headers: { "content-type": "application/json" }, status: 200 },
         ),
       )
-      .mockResolvedValueOnce(modelProviderResponse())
       .mockResolvedValueOnce(
         new Response(stream, {
           headers: { "content-type": "application/x-ndjson" },
@@ -718,7 +652,6 @@ describe("ChatPane", () => {
           { headers: { "content-type": "application/json" }, status: 200 },
         ),
       )
-      .mockResolvedValueOnce(modelProviderResponse())
       .mockResolvedValueOnce(
         new Response(stream, {
           headers: { "content-type": "application/x-ndjson" },
@@ -775,7 +708,6 @@ describe("ChatPane", () => {
           { headers: { "content-type": "application/json" }, status: 200 },
         ),
       )
-      .mockResolvedValueOnce(modelProviderResponse())
       .mockResolvedValueOnce(
         new Response(stream, {
           headers: { "content-type": "application/x-ndjson" },
@@ -842,7 +774,6 @@ describe("ChatPane", () => {
           { headers: { "content-type": "application/json" }, status: 200 },
         ),
       )
-      .mockResolvedValueOnce(modelProviderResponse())
       .mockResolvedValueOnce(
         new Response(stream, {
           headers: { "content-type": "application/x-ndjson" },
@@ -1178,7 +1109,6 @@ describe("ChatPane", () => {
           { headers: { "content-type": "application/json" }, status: 200 },
         ),
       )
-      .mockResolvedValueOnce(modelProviderResponse())
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -1259,7 +1189,6 @@ describe("ChatPane", () => {
           { headers: { "content-type": "application/json" }, status: 200 },
         ),
       )
-      .mockResolvedValueOnce(modelProviderResponse())
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -1365,7 +1294,6 @@ describe("ChatPane", () => {
           { headers: { "content-type": "application/json" }, status: 200 },
         ),
       )
-      .mockResolvedValueOnce(modelProviderResponse())
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
