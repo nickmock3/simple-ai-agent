@@ -185,32 +185,85 @@ button {
 }
 
 .three-pane-layout {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(250px, 0.78fr) minmax(520px, 1.86fr) minmax(360px, 1.05fr);
-  gap: 1px;
+  grid-template-columns: minmax(250px, 0.78fr) minmax(520px, 1.86fr) 1px minmax(260px, 1.05fr);
   min-height: 0;
   background: #e2e7ee;
+}
+
+.three-pane-layout-controls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+}
+
+.pane-layout-reset-button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  border-radius: 6px;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.pane-resize-handle {
+  position: relative;
+  z-index: 2;
+  grid-column: 3;
+  grid-row: 1;
+  width: 12px;
+  margin-inline: -5px;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.pane-resize-handle::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: rgba(38, 48, 68, 0.22);
+}
+
+.pane-resize-handle:hover::after,
+.pane-resize-handle:focus-visible::after,
+.pane-resize-handle:active::after {
+  background: rgba(38, 48, 68, 0.58);
 }
 
 .pane {
   display: flex;
   flex-direction: column;
+  grid-row: 1;
   min-width: 0;
   min-height: 0;
   background: #ffffff;
 }
 
 .file-tree-pane {
+  grid-column: 1;
   padding: 20px 12px 18px;
   background: #fafbfd;
 }
 
 .editor-pane {
+  grid-column: 2;
   padding: 0 10px 12px;
   background: #ffffff;
 }
 
 .chat-pane {
+  grid-column: 4;
   padding: 20px 18px 14px;
   background: #ffffff;
 }
@@ -1180,5 +1233,10 @@ button {
 
   .pane {
     min-height: 420px;
+  }
+
+  .three-pane-layout-controls,
+  .pane-resize-handle {
+    display: none;
   }
 }

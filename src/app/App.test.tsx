@@ -130,4 +130,35 @@ describe("App", () => {
 
     expect(screen.getByText("file tree refresh 1")).toBeInTheDocument();
   });
+
+  it("resizes the editor and chat panes by dragging the divider and resets them", () => {
+    render(<App />);
+
+    const layout = screen.getByRole("region", { name: "エディターワークスペース" });
+    vi.spyOn(layout, "getBoundingClientRect").mockReturnValue({
+      bottom: 700,
+      height: 600,
+      left: 0,
+      right: 1200,
+      toJSON: () => ({}),
+      top: 100,
+      width: 1200,
+      x: 0,
+      y: 100,
+    });
+
+    const divider = screen.getByRole("separator", { name: "中央ペインとAIチャットの幅を調整" });
+
+    fireEvent.pointerDown(divider, { clientX: 820, pointerId: 1 });
+    fireEvent.pointerMove(window, { clientX: 920, pointerId: 1 });
+    fireEvent.pointerUp(window, { pointerId: 1 });
+
+    expect(layout).toHaveStyle({
+      gridTemplateColumns: "minmax(250px, 0.78fr) minmax(520px, 670px) 1px 260px",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "中央ペインとAIチャットの幅をリセット" }));
+
+    expect(layout).not.toHaveAttribute("style");
+  });
 });

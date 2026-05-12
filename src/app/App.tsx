@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { ChatPane, type AppliedEditProposal } from "../features/ai-chat/ChatPane";
 import { EditorPane } from "../features/editor/EditorPane";
 import { FileTreePane } from "../features/file-tree/FileTreePane";
@@ -6,6 +13,24 @@ import { WorkspaceBar } from "../features/workspace/WorkspaceBar";
 import { workspaceSelectSuccessSchema } from "../features/workspace/workspaceSchemas";
 
 const LAST_WORKSPACE_ROOT_KEY = "simple-ai-agent:last-workspace-root";
+const DEFAULT_CENTER_PANE_WIDTH = 570;
+const DEFAULT_RIGHT_PANE_WIDTH = 360;
+const MIN_LEFT_PANE_WIDTH = 250;
+const MIN_CENTER_PANE_WIDTH = 520;
+const MIN_RIGHT_PANE_WIDTH = 260;
+const GRID_GAP_WIDTH = 1;
+
+type ResizedPaneWidths = {
+  center: number;
+  right: number;
+};
+
+type ResizeDragState = {
+  layoutWidth: number;
+  startCenterWidth: number;
+  startClientX: number;
+  startRightWidth: number;
+};
 
 function readStoredWorkspaceRoot(): string | null {
   try {
@@ -37,6 +62,9 @@ export function App() {
   const [dirtyPaths, setDirtyPaths] = useState<string[]>([]);
   const [editorRefreshKey, setEditorRefreshKey] = useState(0);
   const [fileTreeRefreshKey, setFileTreeRefreshKey] = useState(0);
+  const [paneWidths, setPaneWidths] = useState<ResizedPaneWidths | null>(null);
+  const layoutRef = useRef<HTMLElement | null>(null);
+  const resizeDragStateRef = useRef<ResizeDragState | null>(null);
 
   useEffect(() => {
     const storedWorkspaceRoot = readStoredWorkspaceRoot();
@@ -143,6 +171,113 @@ export function App() {
     [selectedPath],
   );
 
+  const handleResizeMove = useCallback((event: PointerEvent) => {
+    const dragState = resizeDragStateRef.current;
+    if (!dragState) {
+      return;
+    }
+
+    const delta = event.clientX - dragState.startClientX;
+    const maxCenterWidth = Math.max(
+      MIN_CENTER_PANE_WIDTH,
+      dragState.layoutWidth - MIN_LEFT_PANE_WIDTH - MIN_RIGHT_PANE_WIDTH - GRID_GAP_WIDTH * 2,
+    );
+    const maxRightWidth = Math.max(
+      MIN_RIGHT_PANE_WIDTH,
+      dragState.layoutWidth - MIN_LEFT_PANE_WIDTH - MIN_CENTER_PANE_WIDTH - GRID_GAP_WIDTH * 2,
+    );
+
+    const nextCenterWidth = Math.min(
+      maxCenterWidth,
+      Math.max(MIN_CENTER_PANE_WIDTH, dragState.startCenterWidth + delta),
+    );
+    const nextRightWidth = Math.min(
+      maxRightWidth,
+      Math.max(MIN_RIGHT_PANE_WIDTH, dragState.startRightWidth - delta),
+    );
+
+    setPaneWidths({
+      center: Math.round(nextCenterWidth),
+      right: Math.round(nextRightWidth),
+    });
+  }, []);
+
+  const handleResizeEnd = useCallback(() => {
+    resizeDragStateRef.current = null;
+    window.removeEventListener("pointermove", handleResizeMove);
+    window.removeEventListener("pointerup", handleResizeEnd);
+    window.removeEventListener("pointercancel", handleResizeEnd);
+  }, [handleResizeMove]);
+
+  const handleResizeStart = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) {
+        return;
+      }
+
+      const layoutElement = layoutRef.current;
+      if (!layoutElement) {
+        return;
+      }
+
+      event.preventDefault();
+
+      const layoutRect = layoutElement.getBoundingClientRect();
+      const editorPane = layoutElement.querySelector('[aria-label="テキストエディター"]');
+      const chatPane = layoutElement.querySelector('[aria-label="AIチャット"]');
+      const measuredEditorWidth =
+        editorPane instanceof HTMLElement ? editorPane.getBoundingClientRect().width : 0;
+      const measuredChatWidth =
+        chatPane instanceof HTMLElement ? chatPane.getBoundingClientRect().width : 0;
+      const startCenterWidth =
+        paneWidths?.center ?? (measuredEditorWidth > 0 ? measuredEditorWidth : DEFAULT_CENTER_PANE_WIDTH);
+      const startRightWidth =
+        paneWidths?.right ?? (measuredChatWidth > 0 ? measuredChatWidth : DEFAULT_RIGHT_PANE_WIDTH);
+      resizeDragStateRef.current = {
+        layoutWidth: layoutRect.width,
+        startCenterWidth,
+        startClientX: event.clientX,
+        startRightWidth,
+      };
+
+      window.addEventListener("pointermove", handleResizeMove);
+      window.addEventListener("pointerup", handleResizeEnd);
+      window.addEventListener("pointercancel", handleResizeEnd);
+    },
+    [handleResizeEnd, handleResizeMove, paneWidths],
+  );
+
+  const handleResetPaneWidths = useCallback(() => {
+    resizeDragStateRef.current = null;
+    window.removeEventListener("pointermove", handleResizeMove);
+    window.removeEventListener("pointerup", handleResizeEnd);
+    window.removeEventListener("pointercancel", handleResizeEnd);
+    setPaneWidths(null);
+  }, [handleResizeEnd, handleResizeMove]);
+
+  useEffect(
+    () => () => {
+      window.removeEventListener("pointermove", handleResizeMove);
+      window.removeEventListener("pointerup", handleResizeEnd);
+      window.removeEventListener("pointercancel", handleResizeEnd);
+    },
+    [handleResizeEnd, handleResizeMove],
+  );
+
+  useEffect(() => {
+    if (paneWidths !== null) {
+      return;
+    }
+
+    layoutRef.current?.removeAttribute("style");
+  }, [paneWidths]);
+
+  const threePaneLayoutStyle: CSSProperties | undefined = paneWidths
+    ? {
+        gridTemplateColumns: `minmax(250px, 0.78fr) minmax(520px, ${paneWidths.center}px) 1px ${paneWidths.right}px`,
+      }
+    : undefined;
+
   return (
     <main className="app-shell" aria-label="シンプルAIエージェント">
       <WorkspaceBar
@@ -159,7 +294,30 @@ export function App() {
           setFileTreeRefreshKey(0);
         }}
       />
-      <section className="three-pane-layout" aria-label="エディターワークスペース">
+      <section
+        ref={layoutRef}
+        className="three-pane-layout"
+        aria-label="エディターワークスペース"
+        {...(threePaneLayoutStyle ? { style: threePaneLayoutStyle } : {})}
+      >
+        <div className="three-pane-layout-controls">
+          <button
+            type="button"
+            className="icon-action pane-layout-reset-button"
+            aria-label="中央ペインとAIチャットの幅をリセット"
+            title="中央ペインとAIチャットの幅をリセット"
+            onClick={handleResetPaneWidths}
+          >
+            ↺
+          </button>
+        </div>
+        <div
+          aria-label="中央ペインとAIチャットの幅を調整"
+          aria-orientation="vertical"
+          className="pane-resize-handle"
+          role="separator"
+          onPointerDown={handleResizeStart}
+        />
         <FileTreePane
           dirtyPaths={dirtyPaths}
           onFileOperation={handleFileOperation}
