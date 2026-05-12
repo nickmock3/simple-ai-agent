@@ -67,6 +67,17 @@ export default defineConfig(({ mode }) => {
               await writeWebResponseToNodeResponse(response, apiResponse);
             },
           );
+          server.middlewares.use(
+            "/api/workspace/template",
+            async (request, response) => {
+              const apiRequest = await toWebRequest(
+                request,
+                "http://localhost/api/workspace/template",
+              );
+              const apiResponse = await workspaceApiHandler(apiRequest);
+              await writeWebResponseToNodeResponse(response, apiResponse);
+            },
+          );
           server.middlewares.use("/api/files/tree", async (request, response) => {
             const apiRequest = new Request(
               `http://localhost/api/files/tree${request.url ?? ""}`,

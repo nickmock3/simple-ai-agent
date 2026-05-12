@@ -147,6 +147,9 @@ export function App() {
     <main className="app-shell" aria-label="シンプルAIエージェント">
       <WorkspaceBar
         workspaceRoot={workspaceRoot}
+        onTemplateApplied={() => {
+          setFileTreeRefreshKey((current) => current + 1);
+        }}
         onWorkspaceSelected={(nextWorkspaceRoot) => {
           setWorkspaceRoot(nextWorkspaceRoot);
           writeStoredWorkspaceRoot(nextWorkspaceRoot);

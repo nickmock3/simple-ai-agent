@@ -2,9 +2,11 @@ import { useState } from "react";
 import {
   workspaceSelectErrorSchema,
   workspaceSelectSuccessSchema,
+  workspaceTemplateSuccessSchema,
 } from "./workspaceSchemas";
 
 type WorkspaceBarProps = {
+  onTemplateApplied?(): void;
   workspaceRoot: string | null;
   onWorkspaceSelected(workspaceRoot: string): void;
 };
@@ -17,15 +19,19 @@ function getWorkspaceName(workspaceRoot: string | null) {
 }
 
 export function WorkspaceBar({
+  onTemplateApplied,
   workspaceRoot,
   onWorkspaceSelected,
 }: WorkspaceBarProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [templateMessage, setTemplateMessage] = useState<string | null>(null);
+  const [isApplyingTemplate, setIsApplyingTemplate] = useState(false);
   const [isSelecting, setIsSelecting] = useState(false);
 
   async function selectWorkspace() {
     setIsSelecting(true);
     setErrorMessage(null);
+    setTemplateMessage(null);
 
     try {
       const response = await fetch("/api/workspace/select", { method: "POST" });
@@ -51,6 +57,46 @@ export function WorkspaceBar({
     }
   }
 
+  async function applyTemplate() {
+    if (!workspaceRoot) {
+      return;
+    }
+
+    setIsApplyingTemplate(true);
+    setErrorMessage(null);
+    setTemplateMessage(null);
+
+    try {
+      const response = await fetch("/api/workspace/template", {
+        body: JSON.stringify({ workspaceRoot }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+      const body: unknown = await response.json();
+
+      if (!response.ok) {
+        const parsedError = workspaceSelectErrorSchema.safeParse(body);
+        throw new Error(
+          parsedError.success
+            ? parsedError.data.message
+            : "テンプレート適用に失敗しました",
+        );
+      }
+
+      const parsedBody = workspaceTemplateSuccessSchema.parse(body);
+      setTemplateMessage(
+        `テンプレートを適用しました: ${parsedBody.createdFiles.length}ファイル / ${parsedBody.createdDirectories.length}ディレクトリ`,
+      );
+      onTemplateApplied?.();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "テンプレート適用に失敗しました",
+      );
+    } finally {
+      setIsApplyingTemplate(false);
+    }
+  }
+
   return (
     <header className="workspace-bar">
       <div className="workspace-brand-mark" aria-hidden="true" />
@@ -65,6 +111,11 @@ export function WorkspaceBar({
         {errorMessage ? (
           <div className="workspace-error" role="alert">
             {errorMessage}
+          </div>
+        ) : null}
+        {templateMessage ? (
+          <div className="workspace-template-status" role="status">
+            {templateMessage}
           </div>
         ) : null}
         {errorMessage ? (
@@ -100,6 +151,14 @@ export function WorkspaceBar({
         onClick={selectWorkspace}
       >
         {isSelecting ? "選択中..." : "ワークスペースを開く"}
+      </button>
+      <button
+        type="button"
+        className="secondary-action workspace-template-action"
+        disabled={!workspaceRoot || isApplyingTemplate}
+        onClick={applyTemplate}
+      >
+        {isApplyingTemplate ? "適用中..." : "テンプレートを適用"}
       </button>
     </header>
   );

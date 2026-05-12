@@ -85,6 +85,7 @@ button {
 .workspace-status,
 .workspace-empty,
 .workspace-error,
+.workspace-template-status,
 .manual-workspace-field span {
   margin: 0;
   font-size: 0.84rem;
@@ -155,6 +156,10 @@ button {
 .workspace-error {
   width: fit-content;
   max-width: min(72vw, 720px);
+}
+
+.workspace-template-status {
+  color: #1f6b46;
 }
 
 .manual-workspace-field {
