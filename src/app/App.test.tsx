@@ -58,16 +58,40 @@ vi.mock("../features/editor/EditorPane", () => ({
 vi.mock("../features/ai-chat/ChatPane", () => ({
   ChatPane: ({
     appendedTextRequest,
+    llmProviders,
     modelSelection,
     onAppliedEdit,
+    onModelSelectionChange,
   }: {
     appendedTextRequest?: { id: number; text: string } | null;
+    llmProviders?: Array<{
+      displayName: string;
+      id: string;
+      models: Array<{ available: boolean; displayName: string; id: string }>;
+    }>;
     modelSelection?: { modelId: string; providerId: string } | null;
     onAppliedEdit?: (proposal: { operation: "create" | "createDirectory" | "edit"; path: string }) => void;
+    onModelSelectionChange?: (modelSelection: { modelId: string; providerId: string } | null) => void;
   }) => (
     <aside aria-label="AIチャット">
       <span>appended text {appendedTextRequest?.text ?? "none"}</span>
       <span>chat model {modelSelection ? `${modelSelection.providerId}/${modelSelection.modelId}` : "none"}</span>
+      <select
+        aria-label="mock chat model"
+        onChange={(event) => {
+          const [providerId, modelId] = event.target.value.split(":");
+          onModelSelectionChange?.(providerId && modelId ? { modelId, providerId } : null);
+        }}
+        value={modelSelection ? `${modelSelection.providerId}:${modelSelection.modelId}` : ""}
+      >
+        {llmProviders?.flatMap((provider) =>
+          provider.models.map((model) => (
+            <option disabled={!model.available} key={`${provider.id}:${model.id}`} value={`${provider.id}:${model.id}`}>
+              {provider.displayName} / {model.displayName}
+            </option>
+          )),
+        )}
+      </select>
       <button
         type="button"
         onClick={() => onAppliedEdit?.({ operation: "create", path: "docs/new.md" })}
@@ -232,12 +256,18 @@ describe("App", () => {
     fireEvent.click(screen.getByLabelText("エディターの行を折り返す"));
     fireEvent.click(screen.getByLabelText("ノイズディレクトリを表示する"));
 
-    expect(screen.getByRole("option", { name: /Gemini 3.1 Flash Lite/ })).toBeDisabled();
+    expect(screen.getAllByRole("option", { name: /Gemini 3.1 Flash Lite/ })[0]).toBeDisabled();
     expect(screen.getByText("Gemini のAPIキーが未設定です。")).toBeInTheDocument();
     expect(screen.getByText("chat model openai/gpt-5.4-mini")).toBeInTheDocument();
     expect(screen.getByText("wrap lines no")).toBeInTheDocument();
     expect(screen.getByText("show noisy yes")).toBeInTheDocument();
     expect(localStorage.getItem("simple-ai-agent:user-settings:v1")).toContain("gpt-5.4-mini");
+
+    fireEvent.change(screen.getByLabelText("mock chat model"), {
+      target: { value: "deepseek:deepseek-v4-pro" },
+    });
+    expect(modelSelect).toHaveValue("deepseek:deepseek-v4-pro");
+    expect(screen.getByText("chat model deepseek/deepseek-v4-pro")).toBeInTheDocument();
 
     fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() => {

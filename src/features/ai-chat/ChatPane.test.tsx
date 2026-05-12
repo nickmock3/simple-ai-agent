@@ -421,6 +421,131 @@ describe("ChatPane", () => {
     });
   });
 
+  it("lets the chat pane change the selected model and uses it on submit", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ activeConversation: null, conversations: [], errors: [] }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            conversation: {
+              createdAt: "2026-05-09T00:00:00.000Z",
+              editProposals: [],
+              id: "conv-chat-model",
+              lastOpenedAt: "2026-05-09T00:00:00.000Z",
+              messages: [
+                {
+                  content: "モデルを変えて送信",
+                  createdAt: "2026-05-09T00:01:00.000Z",
+                  id: "msg-1",
+                  role: "user",
+                },
+              ],
+              title: "モデルを変えて送信",
+              updatedAt: "2026-05-09T00:01:00.000Z",
+              workspaceId: "workspace",
+            },
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      );
+    let selectedModel = { modelId: "deepseek-v4-pro", providerId: "deepseek" };
+    const onModelSelectionChange = vi.fn((nextModel) => {
+      selectedModel = nextModel;
+    });
+    const { rerender } = render(
+      <ChatPane
+        llmProviders={[
+          {
+            displayName: "DeepSeek",
+            id: "deepseek",
+            models: [
+              {
+                available: true,
+                displayName: "DeepSeek V4 Pro",
+                id: "deepseek-v4-pro",
+                supportsTools: true,
+              },
+            ],
+          },
+          {
+            displayName: "OpenAI",
+            id: "openai",
+            models: [
+              {
+                available: true,
+                displayName: "GPT 5.4 Mini",
+                id: "gpt-5.4-mini",
+                supportsTools: true,
+              },
+            ],
+          },
+          {
+            displayName: "Gemini",
+            id: "gemini",
+            models: [
+              {
+                available: false,
+                displayName: "Gemini 3.1 Flash Lite",
+                id: "gemini-3.1-flash-lite",
+                supportsTools: true,
+                unavailableReason: "Gemini のAPIキーが未設定です。",
+              },
+            ],
+          },
+        ]}
+        modelSelection={selectedModel}
+        onModelSelectionChange={onModelSelectionChange}
+        workspaceRoot="/tmp/workspace"
+      />,
+    );
+
+    const selector = await screen.findByLabelText("チャットLLMモデル");
+    expect(selector).toHaveValue("deepseek:deepseek-v4-pro");
+    expect(screen.getByRole("option", { name: /Gemini 3.1 Flash Lite/ })).toBeDisabled();
+    expect(screen.getByText("Gemini のAPIキーが未設定です。")).toBeInTheDocument();
+
+    fireEvent.change(selector, { target: { value: "openai:gpt-5.4-mini" } });
+    expect(onModelSelectionChange).toHaveBeenCalledWith({
+      modelId: "gpt-5.4-mini",
+      providerId: "openai",
+    });
+
+    rerender(
+      <ChatPane
+        llmProviders={[]}
+        modelSelection={selectedModel}
+        onModelSelectionChange={onModelSelectionChange}
+        workspaceRoot="/tmp/workspace"
+      />,
+    );
+    fireEvent.change(screen.getByPlaceholderText("ワークスペースについて質問"), {
+      target: { value: "モデルを変えて送信" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenLastCalledWith("/api/chat/messages", {
+        body: JSON.stringify({
+          content: "モデルを変えて送信",
+          conversationId: undefined,
+          modelSelection: {
+            modelId: "gpt-5.4-mini",
+            providerId: "openai",
+          },
+          workspaceRoot: "/tmp/workspace",
+        }),
+        headers: { accept: "application/x-ndjson", "content-type": "application/json" },
+        method: "POST",
+      });
+    });
+  });
+
   it("places the accessible icon submit button in the composer footer", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(

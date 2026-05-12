@@ -150,6 +150,7 @@ button {
 .manual-workspace-field input,
 .filter-field input,
 .settings-field select,
+.chat-model-selector select,
 .chat-form textarea {
   width: 100%;
   border: 1px solid #d8dee8;
@@ -162,6 +163,11 @@ button {
 .filter-field input,
 .settings-field select {
   padding: 8px 10px;
+}
+
+.chat-model-selector select {
+  min-width: 0;
+  padding: 6px 8px;
 }
 
 .primary-action,
@@ -1366,6 +1372,27 @@ button {
   white-space: nowrap;
 }
 
+.chat-model-selector {
+  display: grid;
+  flex: 1 1 190px;
+  min-width: 0;
+  gap: 4px;
+}
+
+.chat-model-selector span {
+  overflow: hidden;
+  color: #697386;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-model-unavailable-reasons {
+  max-height: 72px;
+  overflow: auto;
+}
+
 .send-action {
   display: grid;
   flex: 0 0 auto;
@@ -1410,6 +1437,7 @@ button {
 .chat-form textarea:disabled,
 .filter-field input:disabled,
 .icon-action:disabled,
+.chat-model-selector select:disabled,
 .settings-field select:disabled {
   opacity: 0.58;
 }

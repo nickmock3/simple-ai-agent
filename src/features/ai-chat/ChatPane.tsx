@@ -24,15 +24,22 @@ import {
   type EditProposal,
 } from "./conversationSchemas";
 import type { ToolActivitySummary } from "./toolActivity";
-import type { SelectedModel } from "../settings/settingsStorage";
+import {
+  modelSelectionFromValue,
+  modelSelectionValue,
+  type LlmProviderChoice,
+  type SelectedModel,
+} from "../settings/settingsStorage";
 
 export type AppliedEditProposal = Pick<EditProposal, "operation" | "path">;
 
 type ChatPaneProps = {
   appendedTextRequest?: { id: number; text: string } | null;
   dirtyPaths?: string[];
+  llmProviders?: LlmProviderChoice[];
   modelSelection?: SelectedModel | null;
   onAppliedEdit?: (proposal: AppliedEditProposal) => void;
+  onModelSelectionChange?: (modelSelection: SelectedModel | null) => void;
   workspaceRoot: string | null;
 };
 
@@ -215,8 +222,10 @@ async function touchConversation(workspaceRoot: string, conversationId: string) 
 export function ChatPane({
   appendedTextRequest,
   dirtyPaths = [],
+  llmProviders = [],
   modelSelection = null,
   onAppliedEdit,
+  onModelSelectionChange,
   workspaceRoot,
 }: ChatPaneProps) {
   const [activeConversation, setActiveConversation] = useState<Conversation | null>(null);
@@ -716,6 +725,14 @@ export function ChatPane({
   const orphanEditProposals =
     activeConversation && lastAssistantMessageId() === undefined ? activeConversation.editProposals : [];
   const shouldShowAgentRunningMessage = agentRunState === "running";
+  const unavailableModels = llmProviders.flatMap((provider) =>
+    provider.models
+      .filter((model) => !model.available && model.unavailableReason)
+      .map((model) => ({
+        id: `${provider.id}:${model.id}`,
+        reason: model.unavailableReason,
+      })),
+  );
   return (
     <aside className="pane chat-pane" aria-label="AIチャット">
       <div className="pane-heading">
@@ -850,9 +867,37 @@ export function ChatPane({
           value={draft}
         />
         <div className="chat-form-footer">
-          <span className="chat-selected-model">
-            {modelSelection ? `${modelSelection.providerId}/${modelSelection.modelId}` : "モデル未選択"}
-          </span>
+          <label className="chat-model-selector">
+            <span>チャットLLMモデル</span>
+            <select
+              aria-label="チャットLLMモデル"
+              disabled={!workspaceRoot || llmProviders.length === 0}
+              onChange={(event) => {
+                onModelSelectionChange?.(modelSelectionFromValue(event.target.value));
+              }}
+              value={modelSelectionValue(modelSelection)}
+            >
+              {llmProviders.length === 0 ? (
+                <option value="">
+                  {modelSelection ? `${modelSelection.providerId}/${modelSelection.modelId}` : "モデル未選択"}
+                </option>
+              ) : null}
+              {llmProviders.map((provider) => (
+                <optgroup key={provider.id} label={provider.displayName}>
+                  {provider.models.map((model) => (
+                    <option
+                      disabled={!model.available}
+                      key={`${provider.id}:${model.id}`}
+                      value={`${provider.id}:${model.id}`}
+                    >
+                      {provider.displayName} / {model.displayName}
+                      {!model.available ? " (利用不可)" : ""}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
           <button
             className="send-action"
             disabled={!workspaceRoot || isLoading || draft.trim() === ""}
@@ -862,6 +907,13 @@ export function ChatPane({
             <span className="send-action-icon" aria-hidden="true" />
           </button>
         </div>
+        {unavailableModels.length > 0 ? (
+          <div className="model-unavailable-reasons chat-model-unavailable-reasons" aria-label="利用できないモデル">
+            {unavailableModels.map((item) => (
+              <p key={item.id}>{item.reason}</p>
+            ))}
+          </div>
+        ) : null}
       </form>
       <div className="chat-disclaimer">
         <span>{modelSelection ? `${modelSelection.providerId}/${modelSelection.modelId}` : "モデル未選択"}</span>

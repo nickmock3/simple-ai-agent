@@ -417,8 +417,10 @@ export function App() {
         <ChatPane
           appendedTextRequest={chatAppendRequest}
           dirtyPaths={dirtyPaths}
+          llmProviders={llmProviders}
           modelSelection={settings.modelSelection}
           onAppliedEdit={handleAppliedEdit}
+          onModelSelectionChange={(modelSelection) => setSettings((current) => ({ ...current, modelSelection }))}
           workspaceRoot={workspaceRoot}
         />
       </section>
