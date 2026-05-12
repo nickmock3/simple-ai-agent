@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import {
   FaCheckCircle,
   FaCircleNotch,
@@ -247,6 +255,7 @@ export function ChatPane({
   const completionFeedbackTimers = useRef(new Map<string, number>());
   const historyDialogRef = useRef<HTMLDivElement | null>(null);
   const historyTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const streamToolActivityStatuses = useRef(new Map<string, ToolActivitySummary["status"]>());
 
   function clearCompletionFeedback() {
@@ -508,6 +517,34 @@ export function ChatPane({
 
     event.preventDefault();
     event.currentTarget.form?.requestSubmit();
+  }
+
+  function handleComposerDragOver(event: DragEvent<HTMLTextAreaElement>) {
+    if (event.dataTransfer.types.includes("text/plain")) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+    }
+  }
+
+  function handleComposerDrop(event: DragEvent<HTMLTextAreaElement>) {
+    const droppedText = event.dataTransfer.getData("text/plain");
+    if (!droppedText) {
+      return;
+    }
+
+    event.preventDefault();
+
+    const textarea = event.currentTarget;
+    const selectionStart = textarea.selectionStart ?? draft.length;
+    const selectionEnd = textarea.selectionEnd ?? selectionStart;
+    const nextDraft = `${draft.slice(0, selectionStart)}${droppedText}${draft.slice(selectionEnd)}`;
+    const nextCaretPosition = selectionStart + droppedText.length;
+
+    setDraft(nextDraft);
+    window.requestAnimationFrame(() => {
+      composerRef.current?.setSelectionRange(nextCaretPosition, nextCaretPosition);
+      composerRef.current?.focus();
+    });
   }
 
   async function updateEditProposal(action: "applyEditProposal" | "rejectEditProposal", proposalId: string) {
@@ -829,8 +866,11 @@ export function ChatPane({
         <textarea
           disabled={!workspaceRoot}
           onChange={(event) => setDraft(event.target.value)}
+          onDragOver={handleComposerDragOver}
+          onDrop={handleComposerDrop}
           onKeyDown={handleComposerKeyDown}
           placeholder="ワークスペースについて質問"
+          ref={composerRef}
           value={draft}
         />
         <div className="chat-form-footer">

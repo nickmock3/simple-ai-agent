@@ -511,6 +511,34 @@ describe("ChatPane", () => {
     });
   });
 
+  it("inserts dropped editor text into the composer without submitting", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ activeConversation: null, conversations: [], errors: [] }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(modelProviderResponse());
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    await screen.findByLabelText("LLMモデル");
+    const input = await screen.findByPlaceholderText("ワークスペースについて質問") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "このコードを説明:\n" } });
+    input.setSelectionRange("このコードを説明:\n".length, "このコードを説明:\n".length);
+
+    fireEvent.drop(input, {
+      dataTransfer: {
+        getData: (type: string) => (type === "text/plain" ? "const value = 1;\nconsole.log(value);" : ""),
+      },
+    });
+
+    expect(input).toHaveValue("このコードを説明:\nconst value = 1;\nconsole.log(value);");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("renders streamed tool activity while the agent is still responding", async () => {
     const stream = new ReadableStream({
       start(controller) {
