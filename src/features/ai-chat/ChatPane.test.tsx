@@ -152,6 +152,107 @@ describe("ChatPane", () => {
     });
   });
 
+  it("selects a conversation from the history modal and closes with Escape", async () => {
+    const firstConversation = {
+      createdAt: "2026-05-09T00:00:00.000Z",
+      editProposals: [],
+      id: "conv-1",
+      lastOpenedAt: "2026-05-09T00:00:00.000Z",
+      messages: [
+        {
+          content: "最初の会話",
+          createdAt: "2026-05-09T00:01:00.000Z",
+          id: "msg-1",
+          role: "user",
+        },
+      ],
+      title: "会話 1",
+      updatedAt: "2026-05-09T00:01:00.000Z",
+      workspaceId: "workspace",
+    };
+    const secondConversation = {
+      ...firstConversation,
+      id: "conv-2",
+      lastOpenedAt: "2026-05-09T00:02:00.000Z",
+      messages: [
+        {
+          content: "二番目の会話",
+          createdAt: "2026-05-09T00:02:00.000Z",
+          id: "msg-2",
+          role: "assistant",
+        },
+      ],
+      title: "会話 2",
+      updatedAt: "2026-05-09T00:02:00.000Z",
+    };
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            activeConversation: firstConversation,
+            conversations: [firstConversation, secondConversation],
+            errors: [],
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(modelProviderResponse())
+      .mockResolvedValueOnce(new Response(JSON.stringify({ conversation: secondConversation }), {
+        headers: { "content-type": "application/json" },
+        status: 200,
+      }));
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    await screen.findByText("最初の会話");
+    fireEvent.click(screen.getByRole("button", { name: "会話履歴を開く" }));
+
+    const dialog = screen.getByRole("dialog", { name: "会話履歴" });
+    expect(dialog).toBeInTheDocument();
+
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "会話履歴" })).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "会話履歴を開く" }));
+    fireEvent.click(screen.getByRole("button", { name: "会話 2" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("二番目の会話")).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("dialog", { name: "会話履歴" })).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/conversations", {
+      body: JSON.stringify({
+        action: "touch",
+        conversationId: "conv-2",
+        workspaceRoot: "/tmp/workspace",
+      }),
+      headers: { "content-type": "application/json" },
+      method: "PATCH",
+    });
+  });
+
+  it("shows an empty state in the conversation history modal", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ activeConversation: null, conversations: [], errors: [] }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(modelProviderResponse());
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    await screen.findByText("ワークスペースを開いた後、ファイル調査、ripgrep検索、編集案の作成をAIに依頼できます。");
+    fireEvent.click(screen.getByRole("button", { name: "会話履歴を開く" }));
+
+    expect(screen.getByRole("dialog", { name: "会話履歴" })).toBeInTheDocument();
+    expect(screen.getByText("会話履歴はありません。")).toBeInTheDocument();
+  });
+
   it("sends chat messages to the agent endpoint and renders the assistant reply", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")

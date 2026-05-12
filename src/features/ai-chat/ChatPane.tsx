@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { FaCheckCircle, FaCircleNotch, FaExclamationTriangle } from "react-icons/fa";
+import {
+  FaCheckCircle,
+  FaCircleNotch,
+  FaExclamationTriangle,
+  FaHistory,
+  FaPlus,
+  FaTimes,
+} from "react-icons/fa";
 import ReactMarkdown from "react-markdown";
 import {
   conversationListResponseSchema,
@@ -230,6 +237,7 @@ export function ChatPane({
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [agentRunState, setAgentRunState] = useState<AgentRunState>("idle");
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [llmProviders, setLlmProviders] = useState<LlmProviderChoice[]>([]);
   const [selectedModelValue, setSelectedModelValue] = useState("");
@@ -237,6 +245,8 @@ export function ChatPane({
   const [streamToolActivities, setStreamToolActivities] = useState<ToolActivitySummary[]>([]);
   const [completedToolFeedbackIds, setCompletedToolFeedbackIds] = useState<Set<string>>(() => new Set());
   const completionFeedbackTimers = useRef(new Map<string, number>());
+  const historyDialogRef = useRef<HTMLDivElement | null>(null);
+  const historyTriggerRef = useRef<HTMLButtonElement | null>(null);
   const streamToolActivityStatuses = useRef(new Map<string, ToolActivitySummary["status"]>());
 
   function clearCompletionFeedback() {
@@ -283,6 +293,7 @@ export function ChatPane({
     clearCompletionFeedback();
     setError(null);
     setAgentRunState("idle");
+    setIsHistoryOpen(false);
 
     if (!workspaceRoot) {
       return;
@@ -317,6 +328,14 @@ export function ChatPane({
       cancelled = true;
     };
   }, [workspaceRoot]);
+
+  useEffect(() => {
+    if (!isHistoryOpen) {
+      return;
+    }
+
+    historyDialogRef.current?.focus();
+  }, [isHistoryOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -382,6 +401,31 @@ export function ChatPane({
     const conversation = await createNewConversation(workspaceRoot);
     setActiveConversation(conversation);
     setConversations((current) => [conversation, ...current]);
+  }
+
+  function closeHistoryDialog(options?: { restoreFocus?: boolean }) {
+    setIsHistoryOpen(false);
+    if (options?.restoreFocus !== false) {
+      window.setTimeout(() => historyTriggerRef.current?.focus(), 0);
+    }
+  }
+
+  function handleHistoryDialogKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeHistoryDialog();
+    }
+  }
+
+  function handleSelectConversation(conversation: Conversation) {
+    setStreamAssistantContent("");
+    setStreamToolActivities([]);
+    clearCompletionFeedback();
+    setActiveConversation(conversation);
+    closeHistoryDialog({ restoreFocus: false });
+    if (workspaceRoot) {
+      void touchConversation(workspaceRoot, conversation.id);
+    }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -671,39 +715,72 @@ export function ChatPane({
         </div>
       </div>
       <div className="conversation-toolbar">
-        <select
-          aria-label="会話を選択"
-          disabled={!workspaceRoot || conversations.length === 0}
-          onChange={(event) => {
-            const conversation =
-              conversations.find((item) => item.id === event.target.value) ?? null;
-            setStreamAssistantContent("");
-            setStreamToolActivities([]);
-            clearCompletionFeedback();
-            setActiveConversation(conversation);
-            if (workspaceRoot && conversation) {
-              void touchConversation(workspaceRoot, conversation.id);
-            }
-          }}
-          value={activeConversation?.id ?? ""}
-        >
-          <option value="">会話なし</option>
-          {conversations.map((conversation) => (
-            <option key={conversation.id} value={conversation.id}>
-              {conversation.title}
-            </option>
-          ))}
-        </select>
+        <span className="conversation-current-title">
+          {activeConversation?.title ?? "会話なし"}
+        </span>
         <button
-          className="secondary-action"
+          aria-label="会話履歴を開く"
+          className="icon-action"
+          disabled={!workspaceRoot || isLoading}
+          onClick={() => setIsHistoryOpen(true)}
+          ref={historyTriggerRef}
+          type="button"
+        >
+          <FaHistory aria-hidden="true" />
+        </button>
+        <button
+          className="icon-action"
           disabled={!workspaceRoot || isLoading}
           onClick={handleCreateConversation}
           type="button"
           aria-label="新規会話"
         >
-          New Chat +
+          <FaPlus aria-hidden="true" />
         </button>
       </div>
+      {isHistoryOpen ? (
+        <div className="conversation-history-backdrop" onMouseDown={() => closeHistoryDialog()}>
+          <div
+            aria-label="会話履歴"
+            aria-modal="true"
+            className="conversation-history-dialog"
+            onKeyDown={handleHistoryDialogKeyDown}
+            onMouseDown={(event) => event.stopPropagation()}
+            ref={historyDialogRef}
+            role="dialog"
+            tabIndex={-1}
+          >
+            <div className="conversation-history-heading">
+              <h3>会話履歴</h3>
+              <button
+                aria-label="会話履歴を閉じる"
+                className="icon-action"
+                onClick={() => closeHistoryDialog()}
+                type="button"
+              >
+                <FaTimes aria-hidden="true" />
+              </button>
+            </div>
+            <div className="conversation-history-list">
+              {conversations.length > 0 ? (
+                conversations.map((conversation) => (
+                  <button
+                    aria-current={conversation.id === activeConversation?.id ? "true" : undefined}
+                    className="conversation-history-item"
+                    key={conversation.id}
+                    onClick={() => handleSelectConversation(conversation)}
+                    type="button"
+                  >
+                    <span>{conversation.title}</span>
+                  </button>
+                ))
+              ) : (
+                <p className="conversation-history-empty">会話履歴はありません。</p>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
       {error ? (
         <p className="pane-error" role="alert">
           <FaExclamationTriangle aria-hidden="true" />
