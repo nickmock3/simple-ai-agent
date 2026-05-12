@@ -49,6 +49,7 @@ describe("runAgentLoop", () => {
           "Create",
           "CreateDirectory",
           "UpdatePlan",
+          "SpawnSubAgent",
         ],
         messages: [{ content: "Read README", role: "user" }],
         model: { modelId: "deepseek-v4-pro" },
@@ -61,6 +62,7 @@ describe("runAgentLoop", () => {
           Grep: expect.any(Object),
           Read: expect.any(Object),
           Search: expect.any(Object),
+          SpawnSubAgent: expect.any(Object),
           UpdatePlan: expect.any(Object),
         }),
       }),
@@ -340,5 +342,170 @@ describe("runAgentLoop", () => {
     };
 
     await expect(drainLoop()).rejects.toThrow(/MissingTool/);
+  });
+
+  it("runs a read-only sub-agent through SpawnSubAgent and returns the summary", async () => {
+    const streamText = vi
+      .fn()
+      .mockReturnValueOnce({
+        fullStream: (async function* () {
+          yield {
+            input: {
+              profileId: "read-only-sub-agent",
+              prompt: "Find references to runAgentLoop.",
+              purpose: "Locate relevant files",
+            },
+            toolCallId: "tool-1",
+            toolName: "SpawnSubAgent",
+            type: "tool-call",
+          };
+          yield { finishReason: "stop", totalUsage: { totalTokens: 1 }, type: "finish" };
+        })(),
+      })
+      .mockReturnValueOnce({
+        fullStream: (async function* () {
+          yield { text: "Found src/features/ai-agent/runAgentLoop.ts", type: "text-delta" };
+          yield { finishReason: "stop", totalUsage: { totalTokens: 4 }, type: "finish" };
+        })(),
+      });
+    const getLanguageModel = vi.fn().mockReturnValue({});
+
+    const events = [];
+    for await (const event of runAgentLoop({
+      messages: [{ content: "Inspect the loop", role: "user" }],
+      modelProvider: { getLanguageModel },
+      profile: mainAgentProfile,
+      streamText,
+      workspaceRoot: "/tmp/workspace",
+    })) {
+      events.push(event);
+      if (event.type === "tool-call" && event.toolName === "SpawnSubAgent") {
+        const execute = streamText.mock.calls[0]?.[0]?.tools.SpawnSubAgent.execute;
+        const output = await execute(event.input, {} as never);
+        events.push({
+          output,
+          toolCallId: event.toolCallId,
+          toolName: event.toolName,
+          type: "tool-result",
+        });
+      }
+    }
+
+    expect(streamText).toHaveBeenCalledTimes(2);
+    expect(streamText.mock.calls[1]?.[0]).toEqual(
+      expect.objectContaining({
+        activeTools: ["Read", "Glob", "Grep", "Search"],
+        messages: [
+          {
+            content: "Purpose: Locate relevant files\n\nFind references to runAgentLoop.",
+            role: "user",
+          },
+        ],
+        tools: expect.objectContaining({
+          Glob: expect.any(Object),
+          Grep: expect.any(Object),
+          Read: expect.any(Object),
+          Search: expect.any(Object),
+        }),
+      }),
+    );
+    expect(streamText.mock.calls[1]?.[0]?.tools).not.toHaveProperty("SpawnSubAgent");
+    expect(events).toContainEqual({
+      output: {
+        profileId: "read-only-sub-agent",
+        status: "completed",
+        summary: "Found src/features/ai-agent/runAgentLoop.ts",
+      },
+      toolCallId: "tool-1",
+      toolName: "SpawnSubAgent",
+      type: "tool-result",
+    });
+  });
+
+  it("returns a structured error for unknown sub-agent profiles", async () => {
+    const streamText = vi.fn().mockReturnValue({
+      fullStream: (async function* () {
+        yield { finishReason: "stop", totalUsage: { totalTokens: 1 }, type: "finish" };
+      })(),
+    });
+
+    for await (const _event of runAgentLoop({
+      messages: [{ content: "Use sub-agent", role: "user" }],
+      modelProvider: { getLanguageModel: vi.fn().mockReturnValue({}) },
+      profile: mainAgentProfile,
+      streamText,
+      workspaceRoot: "/tmp/workspace",
+    })) {
+      // drain stream
+    }
+
+    const execute = streamText.mock.calls[0]?.[0]?.tools.SpawnSubAgent.execute;
+    await expect(
+      execute(
+        {
+          profileId: "missing-sub-agent",
+          prompt: "Look around",
+          purpose: "Unknown profile test",
+        },
+        {} as never,
+      ),
+    ).resolves.toEqual({
+      message: "Unknown sub-agent profile: missing-sub-agent",
+      profileId: "missing-sub-agent",
+      status: "error",
+    });
+  });
+
+  it("limits sub-agent spawns per main agent run", async () => {
+    const streamText = vi
+      .fn()
+      .mockReturnValueOnce({
+        fullStream: (async function* () {
+          yield { finishReason: "stop", totalUsage: { totalTokens: 1 }, type: "finish" };
+        })(),
+      })
+      .mockReturnValue({
+        fullStream: (async function* () {
+          yield { text: "done", type: "text-delta" };
+          yield { finishReason: "stop", totalUsage: { totalTokens: 1 }, type: "finish" };
+        })(),
+      });
+
+    for await (const _event of runAgentLoop({
+      maxSubAgentSpawns: 1,
+      messages: [{ content: "Use sub-agent", role: "user" }],
+      modelProvider: { getLanguageModel: vi.fn().mockReturnValue({}) },
+      profile: mainAgentProfile,
+      streamText,
+      workspaceRoot: "/tmp/workspace",
+    })) {
+      // drain stream
+    }
+
+    const execute = streamText.mock.calls[0]?.[0]?.tools.SpawnSubAgent.execute;
+    await expect(
+      execute(
+        {
+          profileId: "read-only-sub-agent",
+          prompt: "First",
+          purpose: "First investigation",
+        },
+        {} as never,
+      ),
+    ).resolves.toMatchObject({ status: "completed" });
+    await expect(
+      execute(
+        {
+          profileId: "read-only-sub-agent",
+          prompt: "Second",
+          purpose: "Second investigation",
+        },
+        {} as never,
+      ),
+    ).resolves.toEqual({
+      message: "Sub-agent spawn limit exceeded: 1",
+      profileId: "read-only-sub-agent",
+      status: "error",
+    });
   });
 });

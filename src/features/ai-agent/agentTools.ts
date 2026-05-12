@@ -57,11 +57,21 @@ export const updatePlanToolInputSchema = z
     "Only one plan item can be in_progress",
   );
 
+export const spawnSubAgentToolInputSchema = z.object({
+  profileId: z.literal("read-only-sub-agent"),
+  prompt: z.string().min(1).max(4000),
+  purpose: z.string().min(1).max(500),
+});
+
 export type EditToolInput = z.infer<typeof editToolInputSchema>;
 export type CreateToolInput = z.infer<typeof createToolInputSchema>;
 export type CreateDirectoryToolInput = z.infer<typeof createDirectoryToolInputSchema>;
 export type UpdatePlanToolInput = z.infer<typeof updatePlanToolInputSchema>;
 export type UpdatePlanToolOutput = { items: PlanItem[] };
+export type SpawnSubAgentToolInput = z.infer<typeof spawnSubAgentToolInputSchema>;
+export type SpawnSubAgentToolOutput =
+  | { profileId: string; status: "completed"; summary: string }
+  | { message: string; profileId: string; status: "error" };
 
 export type AgentToolServices = {
   createDirectoryProposal?: (input: CreateDirectoryProposalInput) => Promise<EditProposal> | EditProposal;
@@ -71,9 +81,13 @@ export type AgentToolServices = {
   grepWorkspace?: (input: GrepToolInput) => Promise<GrepToolOutput>;
   readWorkspaceFile?: (input: ReadToolInput) => Promise<ReadToolOutput>;
   searchWorkspace?: (input: SearchToolInput) => Promise<SearchToolOutput>;
+  spawnSubAgent?: (
+    input: SpawnSubAgentToolInput,
+  ) => Promise<SpawnSubAgentToolOutput> | SpawnSubAgentToolOutput;
 };
 
-type ResolvedAgentToolServices = Required<AgentToolServices>;
+type ResolvedAgentToolServices = Required<Omit<AgentToolServices, "spawnSubAgent">> &
+  Pick<AgentToolServices, "spawnSubAgent">;
 
 export type AgentToolPluginContext = ResolvedAgentToolServices & {
   workspaceRoot: string;
@@ -126,6 +140,7 @@ function resolveAgentToolServices(options: AgentToolServices): ResolvedAgentTool
     grepWorkspace: options.grepWorkspace ?? grepWorkspace,
     readWorkspaceFile: options.readWorkspaceFile ?? readWorkspaceFile,
     searchWorkspace: options.searchWorkspace ?? searchWorkspace,
+    spawnSubAgent: options.spawnSubAgent,
   };
 }
 
@@ -185,6 +200,21 @@ export function createCoreAgentTools(options: {
       inputSchema: updatePlanToolInputSchema,
       execute: (input): UpdatePlanToolOutput => updatePlanToolInputSchema.parse(input),
     }),
+    ...(options.services.spawnSubAgent
+      ? {
+          SpawnSubAgent: tool({
+            description:
+              "Delegate a bounded read-only investigation to a sub-agent and return its summarized result. Sub-agents cannot spawn other sub-agents.",
+            inputSchema: spawnSubAgentToolInputSchema,
+            execute: (input) => {
+              if (!options.services.spawnSubAgent) {
+                throw new Error("SpawnSubAgent is not available in this agent context");
+              }
+              return options.services.spawnSubAgent(input);
+            },
+          }),
+        }
+      : {}),
   };
 }
 

@@ -6,6 +6,7 @@ import {
   createDirectoryToolInputSchema,
   createToolInputSchema,
   editToolInputSchema,
+  spawnSubAgentToolInputSchema,
   updatePlanToolInputSchema,
 } from "./agentTools";
 
@@ -49,6 +50,35 @@ describe("AI SDK agent tools", () => {
     ).toThrow(/in_progress/);
   });
 
+  it("validates SpawnSubAgent input with Zod", () => {
+    expect(
+      spawnSubAgentToolInputSchema.parse({
+        profileId: "read-only-sub-agent",
+        prompt: "Find relevant files.",
+        purpose: "Investigate current workspace state",
+      }),
+    ).toEqual({
+      profileId: "read-only-sub-agent",
+      prompt: "Find relevant files.",
+      purpose: "Investigate current workspace state",
+    });
+
+    expect(() =>
+      spawnSubAgentToolInputSchema.parse({
+        profileId: "read-only-sub-agent",
+        prompt: "",
+        purpose: "Investigate",
+      }),
+    ).toThrow();
+    expect(() =>
+      spawnSubAgentToolInputSchema.parse({
+        profileId: "unknown",
+        prompt: "Find relevant files.",
+        purpose: "Investigate",
+      }),
+    ).toThrow();
+  });
+
   it("delegates tool execution to local services with the active workspace root", async () => {
     const readWorkspaceFile = vi.fn().mockResolvedValue({ content: "hello", path: "a.txt" });
     const globWorkspace = vi.fn();
@@ -57,6 +87,11 @@ describe("AI SDK agent tools", () => {
     const createEditProposal = vi.fn();
     const createDirectoryProposal = vi.fn();
     const createFileProposal = vi.fn();
+    const spawnSubAgent = vi.fn().mockResolvedValue({
+      profileId: "read-only-sub-agent",
+      status: "completed",
+      summary: "found",
+    });
 
     const tools = createAgentTools({
       createDirectoryProposal,
@@ -66,6 +101,7 @@ describe("AI SDK agent tools", () => {
       grepWorkspace,
       readWorkspaceFile,
       searchWorkspace,
+      spawnSubAgent,
       workspaceRoot: "/tmp/workspace",
     });
 
@@ -102,6 +138,28 @@ describe("AI SDK agent tools", () => {
       ),
     ).resolves.toEqual({
       items: [{ id: "inspect", status: "completed", title: "調査する" }],
+    });
+
+    await expect(
+      Promise.resolve(
+        tools.SpawnSubAgent.execute?.(
+          {
+            profileId: "read-only-sub-agent",
+            prompt: "Find docs",
+            purpose: "Locate docs",
+          },
+          {} as never,
+        ),
+      ),
+    ).resolves.toEqual({
+      profileId: "read-only-sub-agent",
+      status: "completed",
+      summary: "found",
+    });
+    expect(spawnSubAgent).toHaveBeenCalledWith({
+      profileId: "read-only-sub-agent",
+      prompt: "Find docs",
+      purpose: "Locate docs",
     });
   });
 

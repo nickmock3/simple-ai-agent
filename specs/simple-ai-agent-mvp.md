@@ -290,7 +290,9 @@ type AgentProfile = {
   temperature?: number;
   maxOutputTokens?: number;
   stopWhen?: unknown;
-  activeTools?: Array<"Read" | "Edit" | "Create" | "CreateDirectory" | "Glob" | "Grep" | "Search">;
+  activeTools?: Array<
+    "Read" | "Edit" | "Create" | "CreateDirectory" | "Glob" | "Grep" | "Search" | "UpdatePlan" | "SpawnSubAgent"
+  >;
 };
 ```
 
@@ -303,11 +305,15 @@ type AgentProfile = {
 - 最大ステップ数や停止条件
 - UIへ表示するイベント粒度
 
-MVPではメインエージェントのみ実装してよい。ただし、実装はサブエージェント追加を前提に以下を守る。
+MVPではメインエージェントから`SpawnSubAgent`でサブエージェントを起動できる最小基盤を持つ。初期サブエージェントプロファイルは`read-only-sub-agent`のみとし、`Read`、`Glob`、`Grep`、`Search`に限定する。
 
 - エージェント実行関数にメインエージェント固有の分岐を埋め込まない。
 - system promptをコード内に直書きで散らさない。
 - ツールセットはプロファイルから選択できるようにする。
+- サブエージェントが使えるツールはサーバー側で固定し、クライアント入力やワークスペース指示で拡張しない。
+- サブエージェントには`SpawnSubAgent`を渡さず、ネストしたサブエージェント起動を禁止する。
+- サブエージェント実行には1回のメインエージェント実行あたりの起動回数やステップ数などの制限を設け、無制限なspawnや過剰な実行を防ぐ。
+- サブエージェントもユーザー承認なしにファイルを書き換えてはならない。初期プロファイルでは編集案作成ツールも持たない。
 - 会話履歴には、必要に応じてどのエージェントが生成したメッセージかを記録できる余地を残す。
 
 将来のサブエージェントとして`search-agent`を想定する。`search-agent`は軽量なLLMを使い、検索語の分解、`Glob`、`Grep`、`Search`による候補収集を担当する。メインエージェントと別のエージェントループを持たず、同じ`runAgentLoop`に軽量モデル用の`AgentProfile`を渡して実行する。
@@ -325,6 +331,7 @@ Glob(pattern: string)
 Grep(query: string, options?: GrepOptions)
 Search(query: string)
 UpdatePlan(items: PlanItem[])
+SpawnSubAgent(profileId: string, purpose: string, prompt: string)
 ```
 
 これらはアプリ組み込みのコアツールとして扱う。コアツールはMVPの基本機能であり、外部プラグインによって上書きまたは置き換えられてはならない。
@@ -338,6 +345,8 @@ UpdatePlan(items: PlanItem[])
 plan itemは`id`、`title`、`status`、任意の`detail`を持つ。`status`は`pending` / `in_progress` / `completed` / `blocked` / `skipped`のいずれかとし、`in_progress`は同時に最大1件とする。
 
 planはチャットリクエスト単位の実行状態として初期化し、新しいチャット送信へ前回の実行中planを引き継がない。会話履歴にplan表示データを保存する場合でも、再読み込み後の過去planは履歴表示として扱い、次回リクエストの実行中状態として復元しない。
+
+`SpawnSubAgent`はメインエージェント専用の委譲ツールとする。入力はZodで検証し、`profileId`はサーバーが許可したサブエージェントプロファイルだけを受け付ける。実行結果はメインエージェントへ構造化して返し、エラーもチャット応答で扱える形にする。
 
 ### AgentToolPlugin
 

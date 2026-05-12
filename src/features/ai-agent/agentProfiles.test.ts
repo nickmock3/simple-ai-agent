@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mainAgentProfile } from "./agentProfiles";
+import { getSubAgentProfile, mainAgentProfile, readOnlySubAgentProfile } from "./agentProfiles";
 
 describe("agent profiles", () => {
   it("uses DeepSeek V4 Pro as the default main LLM", () => {
@@ -13,7 +13,16 @@ describe("agent profiles", () => {
       "Create",
       "CreateDirectory",
       "UpdatePlan",
+      "SpawnSubAgent",
     ]);
     expect(mainAgentProfile.systemPrompt).toContain("local workspace");
+  });
+
+  it("defines a read-only sub-agent profile that cannot spawn nested sub-agents", () => {
+    expect(readOnlySubAgentProfile.activeTools).toEqual(["Read", "Glob", "Grep", "Search"]);
+    expect(readOnlySubAgentProfile.activeTools).not.toContain("SpawnSubAgent");
+    expect(readOnlySubAgentProfile.activeTools).not.toContain("Edit");
+    expect(getSubAgentProfile("read-only-sub-agent")).toBe(readOnlySubAgentProfile);
+    expect(getSubAgentProfile("missing")).toBeNull();
   });
 });
