@@ -189,6 +189,46 @@ describe("FileTreePane", () => {
     });
   });
 
+  it("creates directories from an accessible folder icon button", async () => {
+    const fetchMock = mockFileTreeFetch();
+
+    render(
+      <FileTreePane
+        dirtyPaths={[]}
+        onFileOperation={vi.fn()}
+        onFileSelected={vi.fn()}
+        selectedPath={null}
+        workspaceRoot="/tmp/workspace"
+      />,
+    );
+
+    await screen.findByRole("treeitem", { name: "README.md" });
+    const createFolderButton = screen.getByRole("button", { name: "フォルダを作成" });
+
+    expect(createFolderButton.querySelector("svg")).toBeInTheDocument();
+
+    fireEvent.click(createFolderButton);
+    fireEvent.change(screen.getByLabelText("作成するパス"), {
+      target: { value: "docs" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "作成する" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/files/operations",
+        expect.objectContaining({
+          body: JSON.stringify({
+            kind: "directory",
+            operation: "create",
+            path: "docs",
+            workspaceRoot: "/tmp/workspace",
+          }),
+          method: "POST",
+        }),
+      );
+    });
+  });
+
   it("opens item action menus from file and directory rows", async () => {
     const fetchMock = mockFileTreeFetch();
     const onFileOperation = vi.fn();
