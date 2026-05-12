@@ -9,16 +9,47 @@ vi.mock("@uiw/react-codemirror", () => ({
   default: ({
     extensions,
     onChange,
+    onUpdate,
     value,
   }: {
     extensions: unknown[];
     onChange: (value: string) => void;
+    onUpdate?: (update: {
+      state: {
+        doc: { sliceString: (from: number, to: number) => string };
+        selection: { main: { empty: boolean; from: number; to: number } };
+      };
+      view: {
+        coordsAtPos: (pos: number) => { bottom: number; left: number; top: number };
+      };
+    }) => void;
     value: string;
   }) => (
     <>
       <textarea
         aria-label="エディター本文"
         onChange={(event) => onChange(event.currentTarget.value)}
+        onSelect={(event) => {
+          const selectionStart = event.currentTarget.selectionStart;
+          const selectionEnd = event.currentTarget.selectionEnd;
+          onUpdate?.({
+            state: {
+              doc: {
+                sliceString: (from, to) => event.currentTarget.value.slice(from, to),
+              },
+              selection: {
+                main: {
+                  empty: selectionStart === selectionEnd,
+                  from: selectionStart,
+                  to: selectionEnd,
+                },
+              },
+            },
+            view: {
+              coordsAtPos: () => ({ bottom: 70, left: 130, top: 50 }),
+            },
+          });
+        }}
         value={value}
       />
       <output aria-label="CodeMirror拡張">
@@ -187,5 +218,29 @@ describe("EditorPane", () => {
 
     expect(screen.getByLabelText("エディター本文")).toHaveValue("abcde changed");
     expect(screen.getByLabelText("文字数")).toHaveTextContent("13文字");
+  });
+
+  it("shows a floating action for selected editor text and sends it to chat", async () => {
+    const onSendSelectionToChat = vi.fn();
+    fileContents.set("src/app.ts", "const value = 1;\nconsole.log(value);");
+
+    render(
+      <EditorPane
+        onSendSelectionToChat={onSendSelectionToChat}
+        workspaceRoot="/workspace"
+        selectedPath="src/app.ts"
+      />,
+    );
+
+    const editor = await screen.findByLabelText("エディター本文") as HTMLTextAreaElement;
+    editor.setSelectionRange(6, 11);
+    fireEvent.select(editor);
+
+    const action = screen.getByRole("button", { name: "選択範囲をチャットへ送る" });
+    expect(action).toHaveStyle({ left: "142px", top: "10px" });
+    fireEvent.click(action);
+
+    expect(onSendSelectionToChat).toHaveBeenCalledWith('"value"');
+    expect(screen.queryByRole("button", { name: "選択範囲をチャットへ送る" })).not.toBeInTheDocument();
   });
 });

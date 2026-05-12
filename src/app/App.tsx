@@ -62,7 +62,9 @@ export function App() {
   const [dirtyPaths, setDirtyPaths] = useState<string[]>([]);
   const [editorRefreshKey, setEditorRefreshKey] = useState(0);
   const [fileTreeRefreshKey, setFileTreeRefreshKey] = useState(0);
+  const [chatAppendRequest, setChatAppendRequest] = useState<{ id: number; text: string } | null>(null);
   const [paneWidths, setPaneWidths] = useState<ResizedPaneWidths | null>(null);
+  const chatAppendRequestIdRef = useRef(0);
   const layoutRef = useRef<HTMLElement | null>(null);
   const resizeDragStateRef = useRef<ResizeDragState | null>(null);
 
@@ -123,6 +125,11 @@ export function App() {
 
   const handleDirtyStateChange = useCallback((path: string | null, isDirty: boolean) => {
     setDirtyPaths(path && isDirty ? [path] : []);
+  }, []);
+
+  const handleSendEditorSelectionToChat = useCallback((text: string) => {
+    chatAppendRequestIdRef.current += 1;
+    setChatAppendRequest({ id: chatAppendRequestIdRef.current, text });
   }, []);
 
   const handleAppliedEdit = useCallback(
@@ -332,11 +339,17 @@ export function App() {
         <EditorPane
           onActivePathChange={setSelectedPath}
           onDirtyStateChange={handleDirtyStateChange}
+          onSendSelectionToChat={handleSendEditorSelectionToChat}
           refreshKey={editorRefreshKey}
           workspaceRoot={workspaceRoot}
           selectedPath={selectedPath}
         />
-        <ChatPane dirtyPaths={dirtyPaths} onAppliedEdit={handleAppliedEdit} workspaceRoot={workspaceRoot} />
+        <ChatPane
+          appendedTextRequest={chatAppendRequest}
+          dirtyPaths={dirtyPaths}
+          onAppliedEdit={handleAppliedEdit}
+          workspaceRoot={workspaceRoot}
+        />
       </section>
     </main>
   );

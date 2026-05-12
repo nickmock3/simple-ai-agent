@@ -12,6 +12,7 @@ const fileContentResponseSchema = z.object({
 type EditorPaneProps = {
   onActivePathChange?: (path: string | null) => void;
   onDirtyStateChange?: (path: string | null, isDirty: boolean) => void;
+  onSendSelectionToChat?: (text: string) => void;
   refreshKey?: number;
   workspaceRoot: string | null;
   selectedPath: string | null;
@@ -23,6 +24,12 @@ type EditorTab = {
   isLoading: boolean;
   path: string;
   savedContent: string;
+};
+
+type SelectedEditorText = {
+  text: string;
+  x: number;
+  y: number;
 };
 
 function extensionsForPath(path: string | null) {
@@ -41,14 +48,17 @@ function extensionsForPath(path: string | null) {
 export function EditorPane({
   onActivePathChange,
   onDirtyStateChange,
+  onSendSelectionToChat,
   refreshKey = 0,
   workspaceRoot,
   selectedPath,
 }: EditorPaneProps) {
   const [tabs, setTabs] = useState<EditorTab[]>([]);
   const [activePath, setActivePath] = useState<string | null>(null);
+  const [selectedEditorText, setSelectedEditorText] = useState<SelectedEditorText | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const activePathRef = useRef(activePath);
+  const editorSurfaceRef = useRef<HTMLDivElement | null>(null);
   const tabsRef = useRef(tabs);
   const previousRefreshKeyRef = useRef(refreshKey);
 
@@ -248,6 +258,7 @@ export function EditorPane({
 
   function activateTab(path: string | null) {
     setActivePath(path);
+    setSelectedEditorText(null);
     onActivePathChange?.(path);
   }
 
@@ -256,11 +267,52 @@ export function EditorPane({
       return;
     }
 
+    setSelectedEditorText(null);
     setTabs((currentTabs) =>
       currentTabs.map((tab) =>
         tab.path === activeTab.path ? { ...tab, content: nextContent } : tab,
       ),
     );
+  }
+
+  function updateSelectedEditorText(update: {
+    state: {
+      doc: { sliceString: (from: number, to: number) => string };
+      selection: { main: { empty: boolean; from: number; to: number } };
+    };
+    view?: {
+      coordsAtPos?: (pos: number) => { bottom: number; left: number; top: number } | null;
+    };
+  }) {
+    const selection = update.state.selection.main;
+    if (selection.empty) {
+      setSelectedEditorText(null);
+      return;
+    }
+
+    const text = update.state.doc.sliceString(selection.from, selection.to);
+    const surfaceRect = editorSurfaceRef.current?.getBoundingClientRect();
+    const selectionRect = update.view?.coordsAtPos?.(selection.to);
+    if (!text || !surfaceRect || !selectionRect) {
+      setSelectedEditorText(text ? { text, x: 12, y: 12 } : null);
+      return;
+    }
+
+    setSelectedEditorText({
+      text,
+      x: Math.max(8, selectionRect.left - surfaceRect.left + 12),
+      y: Math.max(8, selectionRect.top - surfaceRect.top - 40),
+    });
+  }
+
+  function sendSelectedTextToChat() {
+    const text = selectedEditorText?.text;
+    if (!text) {
+      return;
+    }
+
+    onSendSelectionToChat?.(`"${text}"`);
+    setSelectedEditorText(null);
   }
 
   function closeTab(path: string) {
@@ -410,7 +462,21 @@ export function EditorPane({
         </div>
       ) : null}
       {activeTab ? (
-        <div className="editor-surface">
+        <div className="editor-surface" ref={editorSurfaceRef}>
+          {selectedEditorText ? (
+            <button
+              type="button"
+              className="editor-selection-chat-button"
+              onClick={sendSelectedTextToChat}
+              aria-label="選択範囲をチャットへ送る"
+              style={{
+                left: selectedEditorText.x,
+                top: selectedEditorText.y,
+              }}
+            >
+              選択範囲をチャットへ送る
+            </button>
+          ) : null}
           <CodeMirror
             value={activeTab.content}
             minHeight="100%"
@@ -420,6 +486,7 @@ export function EditorPane({
             }}
             extensions={editorExtensions}
             onChange={updateActiveContent}
+            onUpdate={updateSelectedEditorText}
           />
         </div>
       ) : (

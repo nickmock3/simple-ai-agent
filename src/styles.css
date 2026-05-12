@@ -600,6 +600,7 @@ button {
 }
 
 .editor-surface {
+  position: relative;
   border: 1px solid #111827;
   border-radius: 6px;
   background: #09111f;
@@ -1135,6 +1136,34 @@ button {
   resize: none;
   outline: none;
   padding: 0;
+}
+
+.editor-selection-chat-button {
+  position: absolute;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  max-width: min(220px, calc(100% - 16px));
+  min-height: 32px;
+  border: 1px solid #b9c6d8;
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: 0 8px 20px rgb(28 38 52 / 14%);
+  color: #1b3554;
+  padding: 6px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  white-space: normal;
+}
+
+.editor-selection-chat-button:hover,
+.editor-selection-chat-button:focus-visible {
+  border-color: #7a91b3;
+  background: #f7f9fc;
 }
 
 .chat-form-footer {

@@ -28,6 +28,7 @@ import { z } from "zod";
 export type AppliedEditProposal = Pick<EditProposal, "operation" | "path">;
 
 type ChatPaneProps = {
+  appendedTextRequest?: { id: number; text: string } | null;
   dirtyPaths?: string[];
   onAppliedEdit?: (proposal: AppliedEditProposal) => void;
   workspaceRoot: string | null;
@@ -236,6 +237,7 @@ async function touchConversation(workspaceRoot: string, conversationId: string) 
 }
 
 export function ChatPane({
+  appendedTextRequest,
   dirtyPaths = [],
   onAppliedEdit,
   workspaceRoot,
@@ -337,6 +339,15 @@ export function ChatPane({
       cancelled = true;
     };
   }, [workspaceRoot]);
+
+  useEffect(() => {
+    if (!appendedTextRequest?.text) {
+      return;
+    }
+
+    setDraft((current) => current ? `${current}\n${appendedTextRequest.text}` : appendedTextRequest.text);
+    window.requestAnimationFrame(() => composerRef.current?.focus());
+  }, [appendedTextRequest]);
 
   useEffect(() => {
     if (!isHistoryOpen) {

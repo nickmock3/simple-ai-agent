@@ -28,16 +28,29 @@ vi.mock("../features/file-tree/FileTreePane", () => ({
 }));
 
 vi.mock("../features/editor/EditorPane", () => ({
-  EditorPane: () => <section aria-label="テキストエディター" />,
+  EditorPane: ({
+    onSendSelectionToChat,
+  }: {
+    onSendSelectionToChat?: (text: string) => void;
+  }) => (
+    <section aria-label="テキストエディター">
+      <button type="button" onClick={() => onSendSelectionToChat?.("selected editor text")}>
+        選択範囲をチャットへ送る
+      </button>
+    </section>
+  ),
 }));
 
 vi.mock("../features/ai-chat/ChatPane", () => ({
   ChatPane: ({
+    appendedTextRequest,
     onAppliedEdit,
   }: {
+    appendedTextRequest?: { id: number; text: string } | null;
     onAppliedEdit?: (proposal: { operation: "create" | "createDirectory" | "edit"; path: string }) => void;
   }) => (
     <aside aria-label="AIチャット">
+      <span>appended text {appendedTextRequest?.text ?? "none"}</span>
       <button
         type="button"
         onClick={() => onAppliedEdit?.({ operation: "create", path: "docs/new.md" })}
@@ -129,6 +142,15 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "apply create" }));
 
     expect(screen.getByText("file tree refresh 1")).toBeInTheDocument();
+  });
+
+  it("passes selected editor text to the chat pane", () => {
+    render(<App />);
+
+    expect(screen.getByText("appended text none")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "選択範囲をチャットへ送る" }));
+
+    expect(screen.getByText("appended text selected editor text")).toBeInTheDocument();
   });
 
   it("resizes the editor and chat panes by dragging the divider and resets them", () => {

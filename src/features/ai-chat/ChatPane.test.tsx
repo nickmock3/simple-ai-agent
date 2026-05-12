@@ -539,6 +539,39 @@ describe("ChatPane", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("appends selected editor text requests to the composer without submitting", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ activeConversation: null, conversations: [], errors: [] }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(modelProviderResponse());
+
+    const { rerender } = render(
+      <ChatPane
+        appendedTextRequest={{ id: 1, text: "const value = 1;" }}
+        workspaceRoot="/tmp/workspace"
+      />,
+    );
+
+    await screen.findByLabelText("LLMモデル");
+    const input = await screen.findByPlaceholderText("ワークスペースについて質問");
+    expect(input).toHaveValue("const value = 1;");
+
+    rerender(
+      <ChatPane
+        appendedTextRequest={{ id: 2, text: "console.log(value);" }}
+        workspaceRoot="/tmp/workspace"
+      />,
+    );
+
+    expect(input).toHaveValue("const value = 1;\nconsole.log(value);");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("renders streamed tool activity while the agent is still responding", async () => {
     const stream = new ReadableStream({
       start(controller) {
