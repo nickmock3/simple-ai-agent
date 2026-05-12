@@ -66,7 +66,26 @@ export const readOnlySubAgentProfile: AgentProfile = {
   ].join("\n"),
 };
 
-const subAgentProfiles = [readOnlySubAgentProfile] as const;
+export const searchSubAgentProfile: AgentProfile = {
+  activeTools: ["Read", "Glob", "Grep", "Search"],
+  id: "workspace-search-sub-agent",
+  maxOutputTokens: 2048,
+  model: "deepseek-v4-pro",
+  name: "Workspace Search Sub Agent",
+  stopWhen: stepCountIs(4),
+  systemPrompt: [
+    "You are a workspace search sub-agent for a local workspace text editor.",
+    "Limit your work to workspace search, file discovery, reading relevant snippets, and summarization.",
+    "Use only Read, Glob, Grep, and Search; Grep and Search return at most 10 results, and Read returns at most 2000 lines.",
+    "Return your answer with these sections: Evidence, Summary, Next files to read.",
+    "In Evidence, include workspace-relative file paths and concrete matching locations or snippets when available.",
+    "In Summary, explain only what the gathered evidence supports.",
+    "In Next files to read, list focused workspace-relative paths or state none if no useful follow-up files are apparent.",
+    "Do not create edit proposals, write files, apply changes, update the visible plan, or spawn other sub-agents.",
+  ].join("\n"),
+};
+
+const subAgentProfiles = [readOnlySubAgentProfile, searchSubAgentProfile] as const;
 
 export function getSubAgentProfile(profileId: string): AgentProfile | null {
   return subAgentProfiles.find((profile) => profile.id === profileId) ?? null;

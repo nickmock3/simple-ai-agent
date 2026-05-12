@@ -62,6 +62,17 @@ describe("AI SDK agent tools", () => {
       prompt: "Find relevant files.",
       purpose: "Investigate current workspace state",
     });
+    expect(
+      spawnSubAgentToolInputSchema.parse({
+        profileId: "workspace-search-sub-agent",
+        prompt: "Find references to path validation.",
+        purpose: "Search for path validation code",
+      }),
+    ).toEqual({
+      profileId: "workspace-search-sub-agent",
+      prompt: "Find references to path validation.",
+      purpose: "Search for path validation code",
+    });
 
     expect(() =>
       spawnSubAgentToolInputSchema.parse({

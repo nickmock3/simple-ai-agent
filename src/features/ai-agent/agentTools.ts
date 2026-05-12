@@ -58,7 +58,7 @@ export const updatePlanToolInputSchema = z
   );
 
 export const spawnSubAgentToolInputSchema = z.object({
-  profileId: z.literal("read-only-sub-agent"),
+  profileId: z.enum(["read-only-sub-agent", "workspace-search-sub-agent"]),
   prompt: z.string().min(1).max(4000),
   purpose: z.string().min(1).max(500),
 });
