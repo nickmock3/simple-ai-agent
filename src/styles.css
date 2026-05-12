@@ -253,7 +253,6 @@ button {
 .workspace-tree-root {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   margin-bottom: 12px;
   padding: 0 10px;
@@ -263,16 +262,30 @@ button {
 }
 
 .file-count {
+  margin-left: auto;
   border-radius: 8px;
   background: #eef2f7;
   color: #4d5b70;
   padding: 3px 8px;
 }
 
+.file-filter-bar {
+  display: flex;
+  align-items: end;
+  gap: 6px;
+  margin: 0 0 14px;
+}
+
 .filter-field {
   display: grid;
   gap: 6px;
   margin: 0 0 14px;
+}
+
+.file-filter-field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
 }
 
 .file-operation-form {

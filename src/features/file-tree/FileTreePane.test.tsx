@@ -85,6 +85,7 @@ describe("FileTreePane", () => {
     );
 
     await screen.findByRole("treeitem", { name: "App.tsx" });
+    fireEvent.click(screen.getByRole("button", { name: "ファイルフィルターを開く" }));
     fireEvent.change(screen.getByRole("searchbox", { name: "ファイルを絞り込む" }), {
       target: { value: "App" },
     });
@@ -104,6 +105,49 @@ describe("FileTreePane", () => {
       "aria-current",
       "true",
     );
+  });
+
+  it("expands the compact file filter and clears the active filter", async () => {
+    const fetchMock = mockFileTreeFetch();
+
+    render(
+      <FileTreePane
+        onFileSelected={vi.fn()}
+        selectedPath={null}
+        workspaceRoot="/tmp/workspace"
+      />,
+    );
+
+    await screen.findByRole("treeitem", { name: "README.md" });
+    expect(
+      screen.queryByRole("searchbox", { name: "ファイルを絞り込む" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "ファイルフィルターを開く" }));
+    const searchbox = screen.getByRole("searchbox", { name: "ファイルを絞り込む" });
+    expect(searchbox).toHaveFocus();
+
+    fireEvent.change(searchbox, { target: { value: "README" } });
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          href: expect.stringContaining("filter=README"),
+        }),
+        expect.any(Object),
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "ファイルフィルターをクリア" }));
+    expect(screen.getByRole("searchbox", { name: "ファイルを絞り込む" })).toHaveValue("");
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          href: expect.not.stringContaining("filter="),
+        }),
+        expect.any(Object),
+      );
+    });
   });
 
   it("creates files from the left pane and refreshes the file tree", async () => {
