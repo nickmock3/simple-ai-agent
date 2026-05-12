@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { FaUndo } from "react-icons/fa";
 import { ChatPane, type AppliedEditProposal } from "../features/ai-chat/ChatPane";
 import { EditorPane } from "../features/editor/EditorPane";
 import { FileTreePane } from "../features/file-tree/FileTreePane";
@@ -77,6 +78,7 @@ export function App() {
   const [fileTreeRefreshKey, setFileTreeRefreshKey] = useState(0);
   const [chatAppendRequest, setChatAppendRequest] = useState<{ id: number; text: string } | null>(null);
   const [paneWidths, setPaneWidths] = useState<ResizedPaneWidths | null>(null);
+  const [isPaneResizeDragging, setIsPaneResizeDragging] = useState(false);
   const chatAppendRequestIdRef = useRef(0);
   const layoutRef = useRef<HTMLElement | null>(null);
   const resizeDragStateRef = useRef<ResizeDragState | null>(null);
@@ -267,6 +269,7 @@ export function App() {
 
   const handleResizeEnd = useCallback(() => {
     resizeDragStateRef.current = null;
+    setIsPaneResizeDragging(false);
     window.removeEventListener("pointermove", handleResizeMove);
     window.removeEventListener("pointerup", handleResizeEnd);
     window.removeEventListener("pointercancel", handleResizeEnd);
@@ -302,6 +305,7 @@ export function App() {
         startClientX: event.clientX,
         startRightWidth,
       };
+      setIsPaneResizeDragging(true);
 
       window.addEventListener("pointermove", handleResizeMove);
       window.addEventListener("pointerup", handleResizeEnd);
@@ -312,6 +316,7 @@ export function App() {
 
   const handleResetPaneWidths = useCallback(() => {
     resizeDragStateRef.current = null;
+    setIsPaneResizeDragging(false);
     window.removeEventListener("pointermove", handleResizeMove);
     window.removeEventListener("pointerup", handleResizeEnd);
     window.removeEventListener("pointercancel", handleResizeEnd);
@@ -363,7 +368,11 @@ export function App() {
         aria-label="エディターワークスペース"
         {...(threePaneLayoutStyle ? { style: threePaneLayoutStyle } : {})}
       >
-        <div className="three-pane-layout-controls">
+        <div
+          className="pane-resize-control"
+          data-resized={paneWidths !== null ? "true" : undefined}
+          data-dragging={isPaneResizeDragging ? "true" : undefined}
+        >
           <button
             type="button"
             className="icon-action pane-layout-reset-button"
@@ -371,16 +380,16 @@ export function App() {
             title="中央ペインとAIチャットの幅をリセット"
             onClick={handleResetPaneWidths}
           >
-            ↺
+            <FaUndo aria-hidden="true" focusable="false" />
           </button>
+          <div
+            aria-label="中央ペインとAIチャットの幅を調整"
+            aria-orientation="vertical"
+            className="pane-resize-handle"
+            role="separator"
+            onPointerDown={handleResizeStart}
+          />
         </div>
-        <div
-          aria-label="中央ペインとAIチャットの幅を調整"
-          aria-orientation="vertical"
-          className="pane-resize-handle"
-          role="separator"
-          onPointerDown={handleResizeStart}
-        />
         <FileTreePane
           dirtyPaths={dirtyPaths}
           footer={

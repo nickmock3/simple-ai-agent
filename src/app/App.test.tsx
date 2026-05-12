@@ -319,6 +319,10 @@ describe("App", () => {
     });
 
     const divider = screen.getByRole("separator", { name: "中央ペインとAIチャットの幅を調整" });
+    const resetButton = screen.getByRole("button", { name: "中央ペインとAIチャットの幅をリセット" });
+
+    expect(resetButton.closest(".pane-resize-control")).not.toBeNull();
+    expect(resetButton.closest(".three-pane-layout-controls")).toBeNull();
 
     fireEvent.pointerDown(divider, { clientX: 820, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 920, pointerId: 1 });
@@ -328,7 +332,7 @@ describe("App", () => {
       gridTemplateColumns: "minmax(250px, 0.78fr) minmax(520px, 670px) 1px 260px",
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "中央ペインとAIチャットの幅をリセット" }));
+    fireEvent.click(resetButton);
 
     expect(layout).not.toHaveAttribute("style");
   });
