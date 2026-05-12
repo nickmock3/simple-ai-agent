@@ -317,12 +317,81 @@ describe("runAgentLoop", () => {
     expect(streamText).toHaveBeenCalledWith(
       expect.objectContaining({
         activeTools: ["Read", "EchoWorkspace"],
-        tools: expect.objectContaining({
+        tools: {
           EchoWorkspace: expect.any(Object),
           Read: expect.any(Object),
-        }),
+        },
       }),
     );
+  });
+
+  it("excludes registered plugin tools that are not active for the profile", async () => {
+    const streamText = vi.fn().mockReturnValue({
+      fullStream: (async function* () {
+        yield { finishReason: "stop", totalUsage: { totalTokens: 1 }, type: "finish" };
+      })(),
+    });
+
+    for await (const _event of runAgentLoop({
+      messages: [{ content: "Read without plugin", role: "user" }],
+      modelProvider: { getLanguageModel: vi.fn().mockReturnValue({}) },
+      plugins: [
+        {
+          createTools: () => ({
+            EchoWorkspace: tool({
+              description: "Return the active workspace root.",
+              inputSchema: z.object({}),
+              execute: () => ({}),
+            }),
+          }),
+          displayName: "Echo workspace",
+          id: "echo-workspace",
+          kind: "agent-tool",
+        },
+      ],
+      profile: {
+        ...mainAgentProfile,
+        activeTools: ["Read"],
+      },
+      streamText,
+      workspaceRoot: "/tmp/workspace",
+    })) {
+      // drain stream
+    }
+
+    expect(streamText.mock.calls[0]?.[0]?.tools).toEqual({
+      Read: expect.any(Object),
+    });
+    expect(streamText.mock.calls[0]?.[0]?.tools).not.toHaveProperty("EchoWorkspace");
+  });
+
+  it("only passes profile-allowed tools to streamText", async () => {
+    const streamText = vi.fn().mockReturnValue({
+      fullStream: (async function* () {
+        yield { finishReason: "stop", totalUsage: { totalTokens: 1 }, type: "finish" };
+      })(),
+    });
+
+    for await (const _event of runAgentLoop({
+      messages: [{ content: "Read files", role: "user" }],
+      modelProvider: { getLanguageModel: vi.fn().mockReturnValue({}) },
+      profile: {
+        ...mainAgentProfile,
+        activeTools: ["Read", "Grep"],
+      },
+      streamText,
+      workspaceRoot: "/tmp/workspace",
+    })) {
+      // drain stream
+    }
+
+    expect(streamText.mock.calls[0]?.[0]?.tools).toEqual({
+      Grep: expect.any(Object),
+      Read: expect.any(Object),
+    });
+    expect(streamText.mock.calls[0]?.[0]?.tools).not.toHaveProperty("Edit");
+    expect(streamText.mock.calls[0]?.[0]?.tools).not.toHaveProperty("Create");
+    expect(streamText.mock.calls[0]?.[0]?.tools).not.toHaveProperty("SpawnSubAgent");
   });
 
   it("throws when activeTools includes a tool that does not exist", async () => {

@@ -119,13 +119,15 @@ function mapStreamPart(part: unknown): AgentLoopEvent | null {
   return null;
 }
 
-function validateActiveTools(profile: AgentProfile, tools: ToolSet): void {
+function selectProfileTools(profile: AgentProfile, tools: ToolSet): ToolSet {
   const unknownToolNames = profile.activeTools.filter(
     (toolName) => !Object.prototype.hasOwnProperty.call(tools, toolName),
   );
   if (unknownToolNames.length > 0) {
     throw new Error(`Agent profile "${profile.id}" references unknown tools: ${unknownToolNames.join(", ")}`);
   }
+
+  return Object.fromEntries(profile.activeTools.map((toolName) => [toolName, tools[toolName]]));
 }
 
 const DEFAULT_MAX_SUB_AGENT_SPAWNS = 2;
@@ -231,7 +233,7 @@ export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerato
     spawnSubAgent: spawnSubAgentService,
     workspaceRoot: options.workspaceRoot,
   });
-  validateActiveTools(options.profile, tools);
+  const profileTools = selectProfileTools(options.profile, tools);
   const result = streamText({
     activeTools: options.profile.activeTools,
     maxOutputTokens: options.profile.maxOutputTokens,
@@ -246,7 +248,7 @@ export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerato
       workspaceStructureContext,
     }),
     temperature: options.profile.temperature,
-    tools,
+    tools: profileTools,
   });
 
   for await (const part of result.fullStream) {
