@@ -569,6 +569,13 @@ button {
 
 .editor-surface .cm-scroller {
   overflow: visible;
+  overflow-x: hidden;
+}
+
+.editor-surface .cm-content,
+.editor-surface .cm-line {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .editor-surface .cm-gutters {

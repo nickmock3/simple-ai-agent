@@ -3,12 +3,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorPane } from "./EditorPane";
 
 vi.mock("@uiw/react-codemirror", () => ({
-  default: ({ onChange, value }: { onChange: (value: string) => void; value: string }) => (
-    <textarea
-      aria-label="エディター本文"
-      onChange={(event) => onChange(event.currentTarget.value)}
-      value={value}
-    />
+  EditorView: {
+    lineWrapping: "line-wrapping-extension",
+  },
+  default: ({
+    extensions,
+    onChange,
+    value,
+  }: {
+    extensions: unknown[];
+    onChange: (value: string) => void;
+    value: string;
+  }) => (
+    <>
+      <textarea
+        aria-label="エディター本文"
+        onChange={(event) => onChange(event.currentTarget.value)}
+        value={value}
+      />
+      <output aria-label="CodeMirror拡張">
+        {extensions.includes("line-wrapping-extension") ? "line-wrapping" : "no-wrapping"}
+      </output>
+    </>
   ),
 }));
 
@@ -112,5 +128,25 @@ describe("EditorPane", () => {
     await waitFor(() => {
       expect(screen.getByLabelText("エディター本文")).toHaveValue("app v2");
     });
+  });
+
+  it("wraps long lines for display without inserting newlines into saved content", async () => {
+    const longLine = "https://example.test/" + "very-long-segment".repeat(20);
+    fileContents.set("notes/long-line.txt", longLine);
+
+    render(<EditorPane workspaceRoot="/workspace" selectedPath="notes/long-line.txt" />);
+
+    expect(await screen.findByLabelText("エディター本文")).toHaveValue(longLine);
+    expect(screen.getByLabelText("CodeMirror拡張")).toHaveTextContent("line-wrapping");
+
+    fireEvent.change(screen.getByLabelText("エディター本文"), {
+      target: { value: `${longLine} edited` },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => {
+      expect(fileContents.get("notes/long-line.txt")).toBe(`${longLine} edited`);
+    });
+    expect(fileContents.get("notes/long-line.txt")).not.toContain("\n");
   });
 });

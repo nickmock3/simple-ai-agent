@@ -1,4 +1,4 @@
-import CodeMirror from "@uiw/react-codemirror";
+import CodeMirror, { EditorView } from "@uiw/react-codemirror";
 import { markdown } from "@codemirror/lang-markdown";
 import { javascript } from "@codemirror/lang-javascript";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -63,7 +63,7 @@ export function EditorPane({
   const activeTab = tabs.find((tab) => tab.path === activePath) ?? null;
   const isDirty = activeTab ? activeTab.content !== activeTab.savedContent : false;
   const editorExtensions = useMemo(
-    () => extensionsForPath(activeTab?.path ?? null),
+    () => [EditorView.lineWrapping, ...extensionsForPath(activeTab?.path ?? null)],
     [activeTab?.path],
   );
 
