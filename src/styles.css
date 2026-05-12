@@ -883,6 +883,102 @@ button {
   margin-top: 12px;
 }
 
+.message-plans {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.agent-plan {
+  border: 1px solid #dbe4ee;
+  border-radius: 6px;
+  background: #fbfcfe;
+  color: #111827;
+  padding: 10px 12px;
+}
+
+.agent-plan-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.agent-plan-heading h3 {
+  margin: 0;
+  color: #253044;
+  font-size: 0.84rem;
+}
+
+.agent-plan-items {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.plan-item-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #eef2f7;
+  color: #46556d;
+  font-size: 0.66rem;
+  font-weight: 760;
+  line-height: 1;
+  padding: 5px 7px;
+  white-space: nowrap;
+}
+
+.plan-item-status.is-in_progress {
+  background: #e8f5f4;
+  color: #0f766e;
+}
+
+.plan-item-status.is-completed {
+  background: #e7f5ef;
+  color: #116b49;
+}
+
+.plan-item-status.is-blocked {
+  background: #fff0ef;
+  color: #8a2f24;
+}
+
+.plan-item-status.is-skipped {
+  background: #f2f4f8;
+  color: #697386;
+}
+
+.plan-item-body {
+  min-width: 0;
+}
+
+.plan-item-title {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.plan-item-body p {
+  margin: 3px 0 0;
+  color: #526074;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
 .tool-activity {
   position: relative;
   border: 1px solid #e1e6ee;

@@ -8,7 +8,12 @@ import {
   type CreateFileProposalInput,
   type CreateEditProposalInput,
 } from "../ai-chat/editProposalService";
-import { editProposalSchema, type EditProposal } from "../ai-chat/conversationSchemas";
+import {
+  editProposalSchema,
+  planItemSchema,
+  type EditProposal,
+  type PlanItem,
+} from "../ai-chat/conversationSchemas";
 import {
   globWorkspace,
   globToolInputSchema,
@@ -43,9 +48,20 @@ export const createDirectoryToolInputSchema = z.object({
   path: z.string().min(1),
 });
 
+export const updatePlanToolInputSchema = z
+  .object({
+    items: z.array(planItemSchema).min(1),
+  })
+  .refine(
+    (plan) => plan.items.filter((item) => item.status === "in_progress").length <= 1,
+    "Only one plan item can be in_progress",
+  );
+
 export type EditToolInput = z.infer<typeof editToolInputSchema>;
 export type CreateToolInput = z.infer<typeof createToolInputSchema>;
 export type CreateDirectoryToolInput = z.infer<typeof createDirectoryToolInputSchema>;
+export type UpdatePlanToolInput = z.infer<typeof updatePlanToolInputSchema>;
+export type UpdatePlanToolOutput = { items: PlanItem[] };
 
 export type AgentToolServices = {
   createDirectoryProposal?: (input: CreateDirectoryProposalInput) => Promise<EditProposal> | EditProposal;
@@ -162,6 +178,12 @@ export function createCoreAgentTools(options: {
       inputSchema: createDirectoryToolInputSchema,
       execute: (input) =>
         options.services.createDirectoryProposal({ ...input, workspaceRoot: options.workspaceRoot }),
+    }),
+    UpdatePlan: tool({
+      description:
+        "Update the short-lived plan shown in the chat for the current response only. This only changes display state and never reads, writes, edits, applies, or rejects files.",
+      inputSchema: updatePlanToolInputSchema,
+      execute: (input): UpdatePlanToolOutput => updatePlanToolInputSchema.parse(input),
     }),
   };
 }

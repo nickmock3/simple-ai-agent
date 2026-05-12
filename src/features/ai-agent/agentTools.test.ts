@@ -6,6 +6,7 @@ import {
   createDirectoryToolInputSchema,
   createToolInputSchema,
   editToolInputSchema,
+  updatePlanToolInputSchema,
 } from "./agentTools";
 
 describe("AI SDK agent tools", () => {
@@ -21,6 +22,31 @@ describe("AI SDK agent tools", () => {
 
   it("validates CreateDirectory input with Zod", () => {
     expect(() => createDirectoryToolInputSchema.parse({ path: "" })).toThrow();
+  });
+
+  it("validates UpdatePlan input and rejects multiple in-progress items", () => {
+    expect(
+      updatePlanToolInputSchema.parse({
+        items: [
+          { id: "inspect", status: "in_progress", title: "調査する" },
+          { detail: "あとで確認", id: "edit", status: "pending", title: "編集案を作る" },
+        ],
+      }),
+    ).toMatchObject({
+      items: [
+        { id: "inspect", status: "in_progress", title: "調査する" },
+        { detail: "あとで確認", id: "edit", status: "pending", title: "編集案を作る" },
+      ],
+    });
+
+    expect(() =>
+      updatePlanToolInputSchema.parse({
+        items: [
+          { id: "inspect", status: "in_progress", title: "調査する" },
+          { id: "edit", status: "in_progress", title: "編集案を作る" },
+        ],
+      }),
+    ).toThrow(/in_progress/);
   });
 
   it("delegates tool execution to local services with the active workspace root", async () => {
@@ -63,6 +89,19 @@ describe("AI SDK agent tools", () => {
     expect(createDirectoryProposal).toHaveBeenCalledWith({
       path: "docs",
       workspaceRoot: "/tmp/workspace",
+    });
+
+    await expect(
+      Promise.resolve(
+        tools.UpdatePlan.execute?.(
+          {
+            items: [{ id: "inspect", status: "completed", title: "調査する" }],
+          },
+          {} as never,
+        ),
+      ),
+    ).resolves.toEqual({
+      items: [{ id: "inspect", status: "completed", title: "調査する" }],
     });
   });
 

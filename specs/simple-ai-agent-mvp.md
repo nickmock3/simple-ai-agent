@@ -114,6 +114,7 @@ MVPでは、既存のワークスペースを開く操作とは別に、ユー�
    - 保存済みの会話メッセージを表示する。
    - ユーザーのプロンプトをサーバー側エージェントへ送信する。
    - ツール実行状況を簡潔に表示する。
+   - 現在のチャット実行中にAIが更新する短命なPlanブロックを表示する。
    - 保留中の編集案をdiffプレビューとApply/Reject操作付きで表示する。
 
 4. 設定ダイアログ
@@ -319,6 +320,7 @@ CreateDirectory(path: string)
 Glob(pattern: string)
 Grep(query: string, options?: GrepOptions)
 Search(query: string)
+UpdatePlan(items: PlanItem[])
 ```
 
 これらはアプリ組み込みのコアツールとして扱う。コアツールはMVPの基本機能であり、外部プラグインによって上書きまたは置き換えられてはならない。
@@ -326,6 +328,12 @@ Search(query: string)
 ツールの入力・出力スキーマはZodで定義する。
 
 実装ではVercel AI SDKの`tool`ヘルパーを使い、各ツールの`inputSchema`にZodスキーマを渡す。ツール本体のローカルファイル操作は既存のサービス層へ委譲し、AI SDKの`execute`内にファイルシステム処理を直接書き込みすぎない。
+
+`UpdatePlan`は現在のチャットリクエスト中の作業順序を表示するための表示専用ツールとする。ファイル読み書き、編集案Apply、承認操作は行わず、チャットペインのplan状態だけを更新する。
+
+plan itemは`id`、`title`、`status`、任意の`detail`を持つ。`status`は`pending` / `in_progress` / `completed` / `blocked` / `skipped`のいずれかとし、`in_progress`は同時に最大1件とする。
+
+planはチャットリクエスト単位の実行状態として初期化し、新しいチャット送信へ前回の実行中planを引き継がない。会話履歴にplan表示データを保存する場合でも、再読み込み後の過去planは履歴表示として扱い、次回リクエストの実行中状態として復元しない。
 
 ### AgentToolPlugin
 

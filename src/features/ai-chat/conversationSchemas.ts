@@ -32,12 +32,41 @@ export const toolActivitySchema = z.object({
   toolName: z.string().min(1),
 });
 
+export const planItemStatusSchema = z.enum([
+  "pending",
+  "in_progress",
+  "completed",
+  "blocked",
+  "skipped",
+]);
+
+export const planItemSchema = z.object({
+  detail: z.string().min(1).optional(),
+  id: z.string().min(1),
+  status: planItemStatusSchema,
+  title: z.string().min(1),
+});
+
+export const agentPlanSchema = z
+  .object({
+    assistantMessageId: z.string().min(1).optional(),
+    createdAt: z.string().datetime(),
+    id: z.string().min(1),
+    items: z.array(planItemSchema).min(1),
+    updatedAt: z.string().datetime(),
+  })
+  .refine(
+    (plan) => plan.items.filter((item) => item.status === "in_progress").length <= 1,
+    "Only one plan item can be in_progress",
+  );
+
 export const conversationSchema = z.object({
   createdAt: z.string().datetime(),
   editProposals: z.array(editProposalSchema),
   id: z.string().min(1),
   lastOpenedAt: z.string().datetime(),
   messages: z.array(conversationMessageSchema),
+  plans: z.array(agentPlanSchema).default([]),
   toolActivities: z.array(toolActivitySchema).default([]),
   title: z.string().min(1),
   updatedAt: z.string().datetime(),
@@ -59,4 +88,6 @@ export type Conversation = z.infer<typeof conversationSchema>;
 export type ConversationMessage = z.infer<typeof conversationMessageSchema>;
 export type ConversationListResponse = z.infer<typeof conversationListResponseSchema>;
 export type EditProposal = z.infer<typeof editProposalSchema>;
+export type AgentPlan = z.infer<typeof agentPlanSchema>;
+export type PlanItem = z.infer<typeof planItemSchema>;
 export type ToolActivity = z.infer<typeof toolActivitySchema>;

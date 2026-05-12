@@ -19,6 +19,7 @@ import {
 import {
   appendConversationEditProposal,
   appendConversationMessage,
+  appendConversationPlan,
   appendConversationToolActivities,
   createConversation,
   defaultConversationDataRoot,
@@ -27,7 +28,9 @@ import {
 import {
   conversationSchema,
   editProposalSchema,
+  planItemSchema,
   type Conversation,
+  type PlanItem,
   type ToolActivity,
 } from "./conversationSchemas";
 import { summarizeToolActivity, updateToolActivityRecord } from "./toolActivity";
@@ -120,6 +123,17 @@ function activityListFromMap(
     });
 }
 
+function parsePlanUpdate(value: unknown): PlanItem[] | null {
+  const parsed = z
+    .object({ items: z.array(planItemSchema).min(1) })
+    .refine(
+      (plan) => plan.items.filter((item) => item.status === "in_progress").length <= 1,
+      "Only one plan item can be in_progress",
+    )
+    .safeParse(value);
+  return parsed.success ? parsed.data.items : null;
+}
+
 function resolveModelProvider(
   options: AgentChatApiOptions,
   selection: ResolvedChatModelSelection,
@@ -193,6 +207,7 @@ export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
       const runAndPersist = async (emit?: (event: unknown) => void) => {
         let assistantContent = "";
         const editProposals: Array<z.infer<typeof editProposalSchema>> = [];
+        let currentPlanItems: PlanItem[] | null = null;
 
         for await (const event of runAgentLoop({
           messages: toModelMessages(withUserMessage),
@@ -207,6 +222,18 @@ export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
           }
 
           if (event.type === "tool-call" || event.type === "tool-result") {
+            if (event.type === "tool-result" && event.toolName === "UpdatePlan") {
+              const planItems = parsePlanUpdate(event.output);
+              if (planItems) {
+                currentPlanItems = planItems;
+                emit?.({
+                  plan: { items: planItems },
+                  type: "plan-update",
+                });
+              }
+              continue;
+            }
+
             const previousActivity = activityMap.get(event.toolCallId);
             const summary = summarizeToolActivity(
               event,
@@ -253,7 +280,12 @@ export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
         }
 
         let updatedConversation = withUserMessage;
-        if (assistantContent.trim() || activityMap.size > 0 || editProposals.length > 0) {
+        if (
+          assistantContent.trim() ||
+          activityMap.size > 0 ||
+          editProposals.length > 0 ||
+          currentPlanItems
+        ) {
           updatedConversation = await appendConversationMessage({
             content: assistantContent,
             conversationId: updatedConversation.id,
@@ -286,6 +318,16 @@ export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
             toolActivities: activityListFromMap(activityMap, assistantMessage.id),
             workspaceRoot: parsedBody.data.workspaceRoot,
           });
+
+          if (currentPlanItems) {
+            updatedConversation = await appendConversationPlan({
+              assistantMessageId: assistantMessage.id,
+              conversationId: updatedConversation.id,
+              dataRoot,
+              items: currentPlanItems,
+              workspaceRoot: parsedBody.data.workspaceRoot,
+            });
+          }
         }
 
         const parsedConversation = conversationSchema.parse(updatedConversation);

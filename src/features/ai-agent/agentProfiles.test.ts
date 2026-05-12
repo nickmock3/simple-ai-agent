@@ -12,6 +12,7 @@ describe("agent profiles", () => {
       "Edit",
       "Create",
       "CreateDirectory",
+      "UpdatePlan",
     ]);
     expect(mainAgentProfile.systemPrompt).toContain("local workspace");
   });

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { resolveWorkspaceRoot } from "../workspace/workspacePaths";
 import {
   conversationSchema,
+  type AgentPlan,
   type Conversation,
   type EditProposal,
   type ToolActivity,
@@ -52,6 +53,12 @@ type RejectEditProposalOptions = ConversationHistoryOptions & {
 type UpdateToolActivitiesOptions = ConversationHistoryOptions & {
   conversationId: string;
   toolActivities: ToolActivity[];
+};
+
+type AppendConversationPlanOptions = ConversationHistoryOptions & {
+  assistantMessageId?: string;
+  conversationId: string;
+  items: AgentPlan["items"];
 };
 
 export function defaultConversationDataRoot() {
@@ -114,6 +121,7 @@ export async function createConversation(
     id: randomUUID(),
     lastOpenedAt: createdAt,
     messages: [],
+    plans: [],
     toolActivities: [],
     title: "新規会話",
     updatedAt: createdAt,
@@ -273,6 +281,33 @@ export async function appendConversationToolActivities(
     ...conversation,
     toolActivities: [...conversation.toolActivities, ...options.toolActivities],
     updatedAt: nowIso(),
+  };
+
+  return writeConversationFile(options.dataRoot, updated);
+}
+
+export async function appendConversationPlan(
+  options: AppendConversationPlanOptions,
+): Promise<Conversation> {
+  const { workspaceId } = await conversationDirectory(options);
+  const filePath = conversationFilePath(options.dataRoot, workspaceId, options.conversationId);
+  const conversation = await readConversationFile(filePath);
+  if (options.items.length === 0) {
+    return conversation;
+  }
+
+  const now = nowIso();
+  const plan: AgentPlan = {
+    assistantMessageId: options.assistantMessageId,
+    createdAt: now,
+    id: randomUUID(),
+    items: options.items,
+    updatedAt: now,
+  };
+  const updated: Conversation = {
+    ...conversation,
+    plans: [...conversation.plans, plan],
+    updatedAt: now,
   };
 
   return writeConversationFile(options.dataRoot, updated);

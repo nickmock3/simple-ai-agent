@@ -88,6 +88,64 @@ describe("ChatPane", () => {
     expect(message).toHaveTextContent("<strong>raw</strong>");
   });
 
+  it("renders persisted plan blocks with item statuses", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          activeConversation: {
+            createdAt: "2026-05-09T00:00:00.000Z",
+            editProposals: [],
+            id: "conv-plan",
+            lastOpenedAt: "2026-05-09T00:00:00.000Z",
+            messages: [
+              {
+                content: "進めます。",
+                createdAt: "2026-05-09T00:01:00.000Z",
+                id: "assistant-1",
+                role: "assistant",
+              },
+            ],
+            plans: [
+              {
+                assistantMessageId: "assistant-1",
+                createdAt: "2026-05-09T00:01:00.000Z",
+                id: "plan-1",
+                items: [
+                  { id: "inspect", status: "completed", title: "関連ファイルを確認" },
+                  { detail: "テスト追加から進める", id: "implement", status: "in_progress", title: "実装する" },
+                  { id: "verify", status: "pending", title: "確認する" },
+                  { id: "blocked", status: "blocked", title: "外部確認待ち" },
+                  { id: "skip", status: "skipped", title: "不要な作業" },
+                ],
+                updatedAt: "2026-05-09T00:01:00.000Z",
+              },
+            ],
+            title: "Plan",
+            toolActivities: [],
+            updatedAt: "2026-05-09T00:01:00.000Z",
+            workspaceId: "workspace",
+          },
+          conversations: [],
+          errors: [],
+        }),
+        { headers: { "content-type": "application/json" }, status: 200 },
+      ),
+    );
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    const plan = await screen.findByRole("group", { name: "Plan" });
+    expect(plan).toHaveTextContent("関連ファイルを確認");
+    expect(plan).toHaveTextContent("実装する");
+    expect(plan).toHaveTextContent("テスト追加から進める");
+    expect(plan.querySelectorAll(".plan-item.is-in_progress")).toHaveLength(1);
+    expect(plan).toHaveTextContent("completed");
+    expect(plan).toHaveTextContent("in_progress");
+    expect(plan).toHaveTextContent("pending");
+    expect(plan).toHaveTextContent("blocked");
+    expect(plan).toHaveTextContent("skipped");
+  });
+
   it("creates a new conversation from the chat pane", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")

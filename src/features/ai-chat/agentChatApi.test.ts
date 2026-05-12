@@ -390,6 +390,75 @@ describe("agent chat API", () => {
     }
   });
 
+  it("streams and persists plan updates for the assistant message", async () => {
+    const dataRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-chat-api-"));
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-workspace-"));
+    const conversation = await createConversation({ dataRoot, workspaceRoot });
+    const runAgentLoop = vi.fn(async function* () {
+      yield {
+        output: {
+          items: [
+            { id: "inspect", status: "completed", title: "関連ファイルを確認" },
+            { id: "implement", status: "in_progress", title: "実装する" },
+          ],
+        },
+        toolCallId: "plan-1",
+        toolName: "UpdatePlan",
+        type: "tool-result" as const,
+      };
+      yield { text: "進めます。", type: "text-delta" as const };
+    });
+    const handler = createAgentChatApiHandler({
+      dataRoot,
+      modelProvider: { getLanguageModel: vi.fn() },
+      runAgentLoop,
+    });
+
+    try {
+      const response = await handler(
+        request(new URL("http://localhost/api/chat/messages"), {
+          body: JSON.stringify({
+            content: "計画して",
+            conversationId: conversation.id,
+            workspaceRoot,
+          }),
+          headers: {
+            accept: "application/x-ndjson",
+            "content-type": "application/json",
+          },
+          method: "POST",
+        }),
+      );
+      const events = (await response.text()).trim().split("\n").map((line) => JSON.parse(line));
+      const conversationEvent = events.at(-1);
+      const assistantMessage = conversationEvent.conversation.messages.find(
+        (message: { role: string }) => message.role === "assistant",
+      );
+
+      expect(events[0]).toEqual({
+        plan: {
+          items: [
+            { id: "inspect", status: "completed", title: "関連ファイルを確認" },
+            { id: "implement", status: "in_progress", title: "実装する" },
+          ],
+        },
+        type: "plan-update",
+      });
+      expect(conversationEvent.conversation.plans).toEqual([
+        expect.objectContaining({
+          assistantMessageId: assistantMessage.id,
+          items: [
+            { id: "inspect", status: "completed", title: "関連ファイルを確認" },
+            { id: "implement", status: "in_progress", title: "実装する" },
+          ],
+        }),
+      ]);
+    } finally {
+      rmSync(dataRoot, { force: true, recursive: true });
+      rmSync(workspaceRoot, { force: true, recursive: true });
+    }
+  });
+
   it("associates persisted tool activity with the assistant message from the same response", async () => {
     const dataRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-chat-api-"));
     const workspaceRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-workspace-"));

@@ -19,6 +19,7 @@ import ReactMarkdown from "react-markdown";
 import {
   conversationListResponseSchema,
   conversationSchema,
+  type AgentPlan,
   type Conversation,
   type EditProposal,
 } from "./conversationSchemas";
@@ -106,6 +107,7 @@ async function sendChatMessage(
   modelSelection: SelectedModel | null,
   options?: {
     onTextDelta?: (text: string) => void;
+    onPlanUpdate?: (plan: Pick<AgentPlan, "items">) => void;
     onToolActivity?: (activity: ToolActivitySummary) => void;
   },
 ): Promise<Conversation> {
@@ -139,6 +141,7 @@ async function sendChatMessage(
       const parsed = JSON.parse(line) as
         | { activity: ToolActivitySummary; type: "tool-activity" }
         | { conversation: Conversation; type: "conversation" }
+        | { plan: Pick<AgentPlan, "items">; type: "plan-update" }
         | { message?: string; text?: string; type: "error" | "text-delta" };
 
       if (parsed.type === "tool-activity") {
@@ -150,6 +153,11 @@ async function sendChatMessage(
         if (typeof parsed.text === "string") {
           options?.onTextDelta?.(parsed.text);
         }
+        return;
+      }
+
+      if (parsed.type === "plan-update") {
+        options?.onPlanUpdate?.(parsed.plan);
         return;
       }
 
@@ -219,6 +227,7 @@ export function ChatPane({
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [streamAssistantContent, setStreamAssistantContent] = useState("");
+  const [streamPlan, setStreamPlan] = useState<Pick<AgentPlan, "items"> | null>(null);
   const [streamToolActivities, setStreamToolActivities] = useState<ToolActivitySummary[]>([]);
   const [completedToolFeedbackIds, setCompletedToolFeedbackIds] = useState<Set<string>>(() => new Set());
   const completionFeedbackTimers = useRef(new Map<string, number>());
@@ -267,6 +276,7 @@ export function ChatPane({
     setActiveConversation(null);
     setConversations([]);
     setStreamAssistantContent("");
+    setStreamPlan(null);
     setStreamToolActivities([]);
     clearCompletionFeedback();
     setError(null);
@@ -347,6 +357,7 @@ export function ChatPane({
     setError(null);
     setAgentRunState("idle");
     setStreamAssistantContent("");
+    setStreamPlan(null);
     setStreamToolActivities([]);
     clearCompletionFeedback();
     const conversation = await createNewConversation(workspaceRoot);
@@ -370,6 +381,7 @@ export function ChatPane({
 
   function handleSelectConversation(conversation: Conversation) {
     setStreamAssistantContent("");
+    setStreamPlan(null);
     setStreamToolActivities([]);
     clearCompletionFeedback();
     setActiveConversation(conversation);
@@ -391,6 +403,7 @@ export function ChatPane({
     const content = draft.trim();
     setDraft("");
     setStreamAssistantContent("");
+    setStreamPlan(null);
     setStreamToolActivities([]);
     clearCompletionFeedback();
     try {
@@ -402,6 +415,9 @@ export function ChatPane({
         {
           onTextDelta: (text) => {
             setStreamAssistantContent((current) => `${current}${text}`);
+          },
+          onPlanUpdate: (plan) => {
+            setStreamPlan(plan);
           },
           onToolActivity: (activity) => {
             const previousStatus = streamToolActivityStatuses.current.get(activity.toolCallId);
@@ -429,12 +445,14 @@ export function ChatPane({
       ]);
       setAgentRunState("idle");
       setStreamAssistantContent("");
+      setStreamPlan(null);
       setStreamToolActivities([]);
       clearCompletionFeedback();
     } catch (nextError) {
       setDraft(content);
       setAgentRunState("failed");
       setStreamAssistantContent("");
+      setStreamPlan(null);
       setStreamToolActivities([]);
       clearCompletionFeedback();
       setError(nextError instanceof Error ? nextError.message : "AI応答の生成に失敗しました。");
@@ -567,6 +585,47 @@ export function ChatPane({
           (!proposal.assistantMessageId && messageId === fallbackMessageId),
       ) ?? []
     );
+  }
+  function plansForMessage(messageId: string) {
+    const fallbackMessageId = lastAssistantMessageId();
+    return (
+      (activeConversation?.plans ?? []).filter(
+        (plan) =>
+          plan.assistantMessageId === messageId ||
+          (!plan.assistantMessageId && messageId === fallbackMessageId),
+      ) ?? []
+    );
+  }
+  function renderPlan(plan: Pick<AgentPlan, "items"> | null | undefined) {
+    if (!plan || plan.items.length === 0) {
+      return null;
+    }
+
+    return (
+      <section className="agent-plan" role="group" aria-label="Plan">
+        <div className="agent-plan-heading">
+          <h3>Plan</h3>
+        </div>
+        <ol className="agent-plan-items">
+          {plan.items.map((item) => (
+            <li className={`plan-item is-${item.status}`} key={item.id}>
+              <span className={`plan-item-status is-${item.status}`}>{item.status}</span>
+              <div className="plan-item-body">
+                <span className="plan-item-title">{item.title}</span>
+                {item.detail ? <p>{item.detail}</p> : null}
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+    );
+  }
+  function renderPlans(plans: AgentPlan[]) {
+    if (plans.length === 0) {
+      return null;
+    }
+
+    return <div className="message-plans">{plans.map((plan) => <div key={plan.id}>{renderPlan(plan)}</div>)}</div>;
   }
   function renderToolActivities(
     activities: Array<ToolActivitySummary | Conversation["toolActivities"][number]>,
@@ -749,6 +808,7 @@ export function ChatPane({
                   ? (
                       <>
                         {renderToolActivities(persistedToolActivitiesForMessage(message.id))}
+                        {renderPlans(plansForMessage(message.id))}
                         {renderEditProposals(editProposalsForMessage(message.id))}
                       </>
                     )
@@ -767,6 +827,7 @@ export function ChatPane({
                 <span>AIが応答を生成中</span>
               </div>
               {streamAssistantContent ? <MessageMarkdown content={streamAssistantContent} /> : null}
+              {renderPlan(streamPlan)}
               {renderToolActivities(streamToolActivities, completedToolFeedbackIds)}
             </article>
           ) : null}
