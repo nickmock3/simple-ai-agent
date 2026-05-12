@@ -149,4 +149,43 @@ describe("EditorPane", () => {
     });
     expect(fileContents.get("notes/long-line.txt")).not.toContain("\n");
   });
+
+  it("shows a character count that follows edits, saves, and tab switches without redundant status text", async () => {
+    fileContents.set("src/app.ts", "abcde");
+    fileContents.set("src/util.ts", "");
+
+    const { rerender } = render(
+      <EditorPane workspaceRoot="/workspace" selectedPath="src/app.ts" />,
+    );
+
+    expect(await screen.findByLabelText("エディター本文")).toHaveValue("abcde");
+    expect(screen.getByLabelText("文字数")).toHaveTextContent("5文字");
+    expect(screen.queryByText("UTF-8")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ln 1, Col 1")).not.toBeInTheDocument();
+    expect(screen.queryByText("Spaces: 2")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("エディター本文"), {
+      target: { value: "abcde changed" },
+    });
+    expect(screen.getByLabelText("文字数")).toHaveTextContent("13文字");
+
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => {
+      expect(fileContents.get("src/app.ts")).toBe("abcde changed");
+    });
+    expect(screen.getByLabelText("文字数")).toHaveTextContent("13文字");
+
+    rerender(<EditorPane workspaceRoot="/workspace" selectedPath="src/util.ts" />);
+
+    expect(await screen.findByRole("tab", { name: /src\/util\.ts/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByLabelText("文字数")).toHaveTextContent("0文字");
+
+    fireEvent.click(screen.getByRole("tab", { name: /src\/app\.ts/ }));
+
+    expect(screen.getByLabelText("エディター本文")).toHaveValue("abcde changed");
+    expect(screen.getByLabelText("文字数")).toHaveTextContent("13文字");
+  });
 });

@@ -62,6 +62,7 @@ export function EditorPane({
 
   const activeTab = tabs.find((tab) => tab.path === activePath) ?? null;
   const isDirty = activeTab ? activeTab.content !== activeTab.savedContent : false;
+  const characterCount = activeTab?.content.length ?? 0;
   const editorExtensions = useMemo(
     () => [EditorView.lineWrapping, ...extensionsForPath(activeTab?.path ?? null)],
     [activeTab?.path],
@@ -392,8 +393,6 @@ export function EditorPane({
         )}
       </div>
       <div className="editor-toolbar">
-        <span className="opened-path">UTF-8</span>
-        <span className="opened-path">Ln 1, Col 1</span>
         <span className="opened-path">Plain Text</span>
         <button
           type="button"
@@ -429,8 +428,7 @@ export function EditorPane({
         </div>
       )}
       <div className="editor-status-bar">
-        <span>Ln 1, Col 1</span>
-        <span>Spaces: 2</span>
+        <span aria-label="文字数">{characterCount}文字</span>
         <span>{isDirty ? "Unsaved" : "Saved"}</span>
       </div>
     </section>
