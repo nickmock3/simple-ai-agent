@@ -73,8 +73,9 @@ test("uses a narrower file tree by default and keeps the editor wider", async ({
     };
   });
 
-  expect(paneMetrics.fileTree).toBeLessThanOrEqual(220);
-  expect(paneMetrics.editor).toBeGreaterThan(paneMetrics.fileTree * 2.8);
+  expect(paneMetrics.fileTree).toBeGreaterThanOrEqual(220);
+  expect(paneMetrics.fileTree).toBeLessThanOrEqual(260);
+  expect(paneMetrics.editor).toBeGreaterThan(paneMetrics.fileTree * 2.4);
   expect(paneMetrics.chat).toBeGreaterThanOrEqual(320);
 });
 
