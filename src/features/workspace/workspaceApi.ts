@@ -1,6 +1,6 @@
 import { invalidateWorkspaceStructureContext } from "../ai-agent/workspaceStructureContext";
 import { resolveWorkspaceRoot } from "./workspacePaths";
-import { LocalWorkspaceFileStore } from "./workspaceFileStore";
+import { localWorkspaceFileStore } from "./workspaceFileStore";
 import {
   workspaceSelectErrorSchema,
   workspaceSelectSuccessSchema,
@@ -46,7 +46,9 @@ function statusForError(error: unknown): number {
   return 400;
 }
 
-async function validateWorkspaceRoot(workspaceRoot: string): Promise<WorkspaceSelectSuccess> {
+async function validateWorkspaceRoot(
+  workspaceRoot: string,
+): Promise<WorkspaceSelectSuccess> {
   const resolvedWorkspaceRoot = await resolveWorkspaceRoot(workspaceRoot);
 
   return workspaceSelectSuccessSchema.parse({
@@ -74,31 +76,33 @@ const newWorkspaceTemplate = {
 async function applyNewWorkspaceTemplate(
   request: WorkspaceTemplateRequest,
 ): Promise<WorkspaceTemplateSuccess> {
-  const store = await LocalWorkspaceFileStore.open(request.workspaceRoot);
-  const resolvedWorkspaceRoot = store.workspaceRoot;
+  const context = await localWorkspaceFileStore.createContext(
+    request.workspaceRoot,
+  );
+  const resolvedWorkspaceRoot = context.workspaceRoot;
   const createdDirectories: string[] = [];
   const createdFiles: string[] = [];
   const skippedExisting: string[] = [];
 
   for (const directoryPath of newWorkspaceTemplate.directories) {
-    if (await store.exists(directoryPath)) {
+    if (await localWorkspaceFileStore.exists(context, directoryPath)) {
       skippedExisting.push(directoryPath);
       continue;
     }
 
-    await store.createDirectory(directoryPath);
+    await localWorkspaceFileStore.createDirectory(context, directoryPath);
     createdDirectories.push(directoryPath);
   }
 
   for (const file of newWorkspaceTemplate.files) {
-    if (await store.exists(file.path)) {
+    if (await localWorkspaceFileStore.exists(context, file.path)) {
       throw Object.assign(
         new Error(`Template target already exists: ${file.path}`),
         { status: 409 },
       );
     }
 
-    await store.createFile(file.path, file.content);
+    await localWorkspaceFileStore.createFile(context, file.path, file.content);
     createdFiles.push(file.path);
   }
 
@@ -113,7 +117,9 @@ async function applyNewWorkspaceTemplate(
 }
 
 export function createWorkspaceApiHandler(options: WorkspaceApiOptions) {
-  return async function workspaceApiHandler(request: Request): Promise<Response> {
+  return async function workspaceApiHandler(
+    request: Request,
+  ): Promise<Response> {
     if (request.method !== "POST") {
       return workspaceErrorResponse("Method not allowed", 405);
     }
@@ -133,7 +139,9 @@ export function createWorkspaceApiHandler(options: WorkspaceApiOptions) {
 
     if (pathname === "/api/workspace/validate") {
       try {
-        const requestBody = workspaceValidateRequestSchema.safeParse(await request.json());
+        const requestBody = workspaceValidateRequestSchema.safeParse(
+          await request.json(),
+        );
 
         if (!requestBody.success) {
           return workspaceErrorResponse("Invalid workspace root payload", 400);
@@ -150,17 +158,25 @@ export function createWorkspaceApiHandler(options: WorkspaceApiOptions) {
 
     if (pathname === "/api/workspace/template") {
       try {
-        const requestBody = workspaceTemplateRequestSchema.safeParse(await request.json());
+        const requestBody = workspaceTemplateRequestSchema.safeParse(
+          await request.json(),
+        );
 
         if (!requestBody.success) {
-          return workspaceErrorResponse("Invalid workspace template payload", 400);
+          return workspaceErrorResponse(
+            "Invalid workspace template payload",
+            400,
+          );
         }
 
         const body = await applyNewWorkspaceTemplate(requestBody.data);
 
         return jsonResponse(body, 200);
       } catch (error) {
-        return workspaceErrorResponse(errorMessage(error), statusForError(error));
+        return workspaceErrorResponse(
+          errorMessage(error),
+          statusForError(error),
+        );
       }
     }
 

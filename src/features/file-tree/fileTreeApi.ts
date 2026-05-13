@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  LocalWorkspaceFileStore,
+  localWorkspaceFileStore,
   type WorkspaceFileStore,
   type WorkspaceFileTreeItem,
 } from "../workspace/workspaceFileStore";
@@ -14,7 +14,7 @@ const fileTreeQuerySchema = z.object({
 export type FileTreeItem = WorkspaceFileTreeItem;
 
 export type FileTreeApiOptions = {
-  openFileStore?: (workspaceRoot: string) => Promise<WorkspaceFileStore>;
+  fileStore?: WorkspaceFileStore;
 };
 
 function jsonResponse<TBody>(body: TBody, status: number): Response {
@@ -22,17 +22,22 @@ function jsonResponse<TBody>(body: TBody, status: number): Response {
 }
 
 export function createFileTreeApiHandler(options: FileTreeApiOptions = {}) {
-  const openFileStore = options.openFileStore ?? LocalWorkspaceFileStore.open;
+  const fileStore = options.fileStore ?? localWorkspaceFileStore;
 
-  return async function fileTreeApiHandler(request: Request): Promise<Response> {
+  return async function fileTreeApiHandler(
+    request: Request,
+  ): Promise<Response> {
     if (request.method !== "GET") {
       return jsonResponse({ message: "Method not allowed" }, 405);
     }
 
     const parsedQuery = fileTreeQuerySchema.safeParse({
       filter: new URL(request.url).searchParams.get("filter") ?? "",
-      includeNoisyDirectories: new URL(request.url).searchParams.get("includeNoisyDirectories") === "true",
-      workspaceRoot: new URL(request.url).searchParams.get("workspaceRoot") ?? "",
+      includeNoisyDirectories:
+        new URL(request.url).searchParams.get("includeNoisyDirectories") ===
+        "true",
+      workspaceRoot:
+        new URL(request.url).searchParams.get("workspaceRoot") ?? "",
     });
 
     if (!parsedQuery.success) {
@@ -40,8 +45,10 @@ export function createFileTreeApiHandler(options: FileTreeApiOptions = {}) {
     }
 
     try {
-      const store = await openFileStore(parsedQuery.data.workspaceRoot);
-      const tree = await store.getFileTree({
+      const context = await fileStore.createContext(
+        parsedQuery.data.workspaceRoot,
+      );
+      const tree = await fileStore.getFileTree(context, {
         filter: parsedQuery.data.filter,
         includeNoisyDirectories: parsedQuery.data.includeNoisyDirectories,
         limit: 100,
@@ -49,9 +56,9 @@ export function createFileTreeApiHandler(options: FileTreeApiOptions = {}) {
 
       return jsonResponse(tree, 200);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "File tree request failed";
+      const message =
+        error instanceof Error ? error.message : "File tree request failed";
       return jsonResponse({ message }, 400);
     }
   };
 }
-

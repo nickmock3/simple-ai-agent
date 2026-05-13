@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
-import { LocalWorkspaceFileStore } from "../workspace/workspaceFileStore";
+import { localWorkspaceFileStore } from "../workspace/workspaceFileStore";
 import type { RecentTextFilesContext } from "./recentTextFilesContext";
-import { parseMaxAgentsMdBytes, readWorkspaceInstructionsConfig } from "./runtimeEnv";
+import {
+  parseMaxAgentsMdBytes,
+  readWorkspaceInstructionsConfig,
+} from "./runtimeEnv";
 import type { WorkspaceStructureContext } from "./workspaceStructureContext";
 
 const AGENTS_MD_PATH = "AGENTS.md";
@@ -51,7 +54,10 @@ export type LoadWorkspaceAgentsInstructionsOptions = {
 export { parseMaxAgentsMdBytes };
 
 function skippedResult(
-  skippedReason: Extract<WorkspaceInstructions, { loaded: false }>["skippedReason"],
+  skippedReason: Extract<
+    WorkspaceInstructions,
+    { loaded: false }
+  >["skippedReason"],
 ): WorkspaceInstructions {
   return {
     loaded: false,
@@ -94,7 +100,10 @@ export function createAgentRuntimeContext(
   options: CreateAgentRuntimeContextOptions = {},
 ): AgentRuntimeContext {
   const date = options.date ?? new Date();
-  const timeZone = options.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? DEFAULT_TIME_ZONE;
+  const timeZone =
+    options.timeZone ??
+    Intl.DateTimeFormat().resolvedOptions().timeZone ??
+    DEFAULT_TIME_ZONE;
 
   return {
     currentDate: formatCurrentDate(date, timeZone),
@@ -104,7 +113,9 @@ export function createAgentRuntimeContext(
   };
 }
 
-function formatAgentRuntimeContext(runtimeContext: AgentRuntimeContext): string {
+function formatAgentRuntimeContext(
+  runtimeContext: AgentRuntimeContext,
+): string {
   return [
     "Runtime datetime context:",
     `currentDateTimeIso: ${runtimeContext.currentDateTimeIso}`,
@@ -114,7 +125,9 @@ function formatAgentRuntimeContext(runtimeContext: AgentRuntimeContext): string 
   ].join("\n");
 }
 
-function formatWorkspaceStructureContext(context: WorkspaceStructureContext): string {
+function formatWorkspaceStructureContext(
+  context: WorkspaceStructureContext,
+): string {
   return [
     "Cached workspace structure overview:",
     "This is a cached, approximate overview.",
@@ -154,9 +167,18 @@ export async function loadWorkspaceAgentsInstructions(
   options: LoadWorkspaceAgentsInstructionsOptions,
 ): Promise<WorkspaceInstructions> {
   try {
-    const store = await LocalWorkspaceFileStore.open(options.workspaceRoot);
-    const maxBytes = options.maxBytes ?? readWorkspaceInstructionsConfig().maxAgentsMdBytes;
-    const fileContent = await store.readTextFile(AGENTS_MD_PATH, { maxBytes });
+    const context = await localWorkspaceFileStore.createContext(
+      options.workspaceRoot,
+    );
+    const maxBytes =
+      options.maxBytes ?? readWorkspaceInstructionsConfig().maxAgentsMdBytes;
+    const fileContent = await localWorkspaceFileStore.readTextFile(
+      context,
+      AGENTS_MD_PATH,
+      {
+        maxBytes,
+      },
+    );
     return {
       content: fileContent.content,
       hash: createHash("sha256").update(fileContent.content).digest("hex"),
@@ -208,7 +230,9 @@ export function composeAgentSystemPrompt(options: {
   ];
 
   if (options.workspaceStructureContext) {
-    promptParts.push(formatWorkspaceStructureContext(options.workspaceStructureContext));
+    promptParts.push(
+      formatWorkspaceStructureContext(options.workspaceStructureContext),
+    );
   }
 
   if (options.workspaceInstructions?.loaded) {
@@ -222,7 +246,9 @@ export function composeAgentSystemPrompt(options: {
   }
 
   if (options.recentTextFilesContext) {
-    promptParts.push(formatRecentTextFilesContext(options.recentTextFilesContext));
+    promptParts.push(
+      formatRecentTextFilesContext(options.recentTextFilesContext),
+    );
   }
 
   return promptParts.join("\n\n");

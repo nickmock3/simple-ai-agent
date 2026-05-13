@@ -1,4 +1,4 @@
-import { LocalWorkspaceFileStore } from "../workspace/workspaceFileStore";
+import { localWorkspaceFileStore } from "../workspace/workspaceFileStore";
 
 const DEFAULT_MAX_FILES = 10;
 
@@ -37,8 +37,12 @@ export async function loadRecentTextFilesContext(
   options: LoadRecentTextFilesContextOptions,
 ): Promise<RecentTextFilesContext> {
   const maxFiles = normalizeMaxFiles(options.maxFiles);
-  const store = await LocalWorkspaceFileStore.open(options.workspaceRoot);
-  const result = await store.getRecentTextFiles({ maxFiles });
+  const context = await localWorkspaceFileStore.createContext(
+    options.workspaceRoot,
+  );
+  const result = await localWorkspaceFileStore.getRecentTextFiles(context, {
+    maxFiles,
+  });
 
   return {
     files: result.files,

@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { invalidateWorkspaceStructureContext } from "../ai-agent/workspaceStructureContext";
-import { LocalWorkspaceFileStore, type WorkspaceFileStore } from "../workspace/workspaceFileStore";
+import {
+  localWorkspaceFileStore,
+  type WorkspaceFileStore,
+} from "../workspace/workspaceFileStore";
 
 const createOperationSchema = z.object({
   kind: z.enum(["directory", "file"]),
@@ -29,7 +32,7 @@ const fileOperationSchema = z.discriminatedUnion("operation", [
 ]);
 
 export type FileOperationsApiOptions = {
-  openFileStore?: (workspaceRoot: string) => Promise<WorkspaceFileStore>;
+  fileStore?: WorkspaceFileStore;
 };
 
 function jsonResponse<TBody>(body: TBody, status: number): Response {
@@ -51,10 +54,14 @@ function statusForError(error: unknown): number {
   return 400;
 }
 
-export function createFileOperationsApiHandler(options: FileOperationsApiOptions = {}) {
-  const openFileStore = options.openFileStore ?? LocalWorkspaceFileStore.open;
+export function createFileOperationsApiHandler(
+  options: FileOperationsApiOptions = {},
+) {
+  const fileStore = options.fileStore ?? localWorkspaceFileStore;
 
-  return async function fileOperationsApiHandler(request: Request): Promise<Response> {
+  return async function fileOperationsApiHandler(
+    request: Request,
+  ): Promise<Response> {
     if (request.method !== "POST") {
       return jsonResponse({ message: "Method not allowed" }, 405);
     }
@@ -65,13 +72,15 @@ export function createFileOperationsApiHandler(options: FileOperationsApiOptions
         return jsonResponse({ message: "Invalid file operation request" }, 400);
       }
 
-      const store = await openFileStore(parsedBody.data.workspaceRoot);
+      const context = await fileStore.createContext(
+        parsedBody.data.workspaceRoot,
+      );
 
       if (parsedBody.data.operation === "create") {
         const createdPath =
           parsedBody.data.kind === "directory"
-            ? await store.createDirectory(parsedBody.data.path)
-            : await store.createFile(parsedBody.data.path, "");
+            ? await fileStore.createDirectory(context, parsedBody.data.path)
+            : await fileStore.createFile(context, parsedBody.data.path, "");
         invalidateWorkspaceStructureContext(parsedBody.data.workspaceRoot);
 
         return jsonResponse(
@@ -85,7 +94,10 @@ export function createFileOperationsApiHandler(options: FileOperationsApiOptions
       }
 
       if (parsedBody.data.operation === "delete") {
-        const deletedPath = await store.delete(parsedBody.data.path);
+        const deletedPath = await fileStore.delete(
+          context,
+          parsedBody.data.path,
+        );
         invalidateWorkspaceStructureContext(parsedBody.data.workspaceRoot);
 
         return jsonResponse(
@@ -97,7 +109,11 @@ export function createFileOperationsApiHandler(options: FileOperationsApiOptions
         );
       }
 
-      const renamedPath = await store.rename(parsedBody.data.path, parsedBody.data.newPath);
+      const renamedPath = await fileStore.rename(
+        context,
+        parsedBody.data.path,
+        parsedBody.data.newPath,
+      );
       invalidateWorkspaceStructureContext(parsedBody.data.workspaceRoot);
 
       return jsonResponse(
@@ -116,4 +132,3 @@ export function createFileOperationsApiHandler(options: FileOperationsApiOptions
     }
   };
 }
-

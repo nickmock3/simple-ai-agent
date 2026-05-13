@@ -31,6 +31,10 @@ describe("file content API", () => {
   it("uses an injected workspace file store for reads and saves", async () => {
     const calls: string[] = [];
     const store: WorkspaceFileStore = {
+      createContext: async (workspaceRoot) => {
+        calls.push(`context:${workspaceRoot}`);
+        return { workspaceRoot: "/workspace" };
+      },
       createDirectory: async () => {
         throw new Error("unused");
       },
@@ -47,28 +51,30 @@ describe("file content API", () => {
         omittedFileCount: 0,
         truncated: false,
       }),
-      readTextFile: async (filePath) => {
+      readTextFile: async (context, filePath) => {
+        calls.push(`root:${context.workspaceRoot}`);
         calls.push(`read:${filePath}`);
-        return { content: "from store", path: "normalized.txt", truncated: false };
+        return {
+          content: "from store",
+          path: "normalized.txt",
+          truncated: false,
+        };
       },
       rename: async () => {
         throw new Error("unused");
       },
-      saveTextFile: async (filePath, content) => {
+      saveTextFile: async (context, filePath, content) => {
+        calls.push(`root:${context.workspaceRoot}`);
         calls.push(`save:${filePath}:${content}`);
         return "saved.txt";
       },
-      workspaceRoot: "/workspace",
     };
-    const handler = createFileContentApiHandler({
-      openFileStore: async (workspaceRoot) => {
-        calls.push(`open:${workspaceRoot}`);
-        return store;
-      },
-    });
+    const handler = createFileContentApiHandler({ fileStore: store });
 
     const readResponse = await handler(readRequest("/workspace", "note.txt"));
-    const saveResponse = await handler(saveRequest("/workspace", "note.txt", "saved"));
+    const saveResponse = await handler(
+      saveRequest("/workspace", "note.txt", "saved"),
+    );
 
     await expect(readResponse.json()).resolves.toMatchObject({
       content: "from store",
@@ -79,9 +85,11 @@ describe("file content API", () => {
       path: "saved.txt",
     });
     expect(calls).toEqual([
-      "open:/workspace",
+      "context:/workspace",
+      "root:/workspace",
       "read:note.txt",
-      "open:/workspace",
+      "context:/workspace",
+      "root:/workspace",
       "save:note.txt:saved",
     ]);
   });
@@ -100,7 +108,9 @@ describe("file content API", () => {
         path: "note.txt",
       });
 
-      const saveResponse = await handler(saveRequest(root, "note.txt", "after"));
+      const saveResponse = await handler(
+        saveRequest(root, "note.txt", "after"),
+      );
       expect(saveResponse.status).toBe(200);
       expect(readFileSync(path.join(root, "note.txt"), "utf8")).toBe("after");
     } finally {
@@ -121,7 +131,9 @@ describe("file content API", () => {
 
       expect(response.status).toBe(400);
       expect(body.message).toMatch(/hidden/i);
-      expect(readFileSync(path.join(root, ".private/note.txt"), "utf8")).toBe("before");
+      expect(readFileSync(path.join(root, ".private/note.txt"), "utf8")).toBe(
+        "before",
+      );
     } finally {
       rmSync(root, { force: true, recursive: true });
     }
@@ -129,7 +141,10 @@ describe("file content API", () => {
 
   it("rejects binary-looking files with a clear error", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-content-"));
-    writeFileSync(path.join(root, "binary.dat"), Buffer.from([0x61, 0x00, 0x62]));
+    writeFileSync(
+      path.join(root, "binary.dat"),
+      Buffer.from([0x61, 0x00, 0x62]),
+    );
 
     try {
       const response = await createFileContentApiHandler()(
@@ -151,7 +166,9 @@ describe("file content API", () => {
     symlinkSync(outsideFile, path.join(root, "link.txt"));
 
     try {
-      const response = await createFileContentApiHandler()(readRequest(root, "link.txt"));
+      const response = await createFileContentApiHandler()(
+        readRequest(root, "link.txt"),
+      );
       const body = await response.json();
 
       expect(response.status).toBe(400);

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { invalidateWorkspaceStructureContext } from "../ai-agent/workspaceStructureContext";
 import { resolveWorkspaceFilePath } from "../workspace/workspaceFilePaths";
-import { LocalWorkspaceFileStore } from "../workspace/workspaceFileStore";
+import { localWorkspaceFileStore } from "../workspace/workspaceFileStore";
 import type { EditProposal } from "./conversationSchemas";
 
 export type CreateEditProposalInput = {
@@ -35,22 +35,40 @@ function nowIso() {
 
 function createProposalId(input: CreateEditProposalInput): string {
   return createHash("sha256")
-    .update(`${input.workspaceRoot}\0${input.path}\0${input.oldText}\0${input.newText}\0${randomUUID()}`)
+    .update(
+      `${input.workspaceRoot}\0${input.path}\0${input.oldText}\0${input.newText}\0${randomUUID()}`,
+    )
     .digest("hex")
     .slice(0, 24);
 }
 
 function createDiff(path: string, oldText: string, newText: string): string {
-  return [`--- ${path}`, `+++ ${path}`, "@@", `-${oldText}`, `+${newText}`].join("\n");
+  return [
+    `--- ${path}`,
+    `+++ ${path}`,
+    "@@",
+    `-${oldText}`,
+    `+${newText}`,
+  ].join("\n");
 }
 
 function createNewFileDiff(path: string, content: string): string {
-  return [`--- /dev/null`, `+++ ${path}`, "@@", ...content.split("\n").map((line) => `+${line}`)].join("\n");
+  return [
+    `--- /dev/null`,
+    `+++ ${path}`,
+    "@@",
+    ...content.split("\n").map((line) => `+${line}`),
+  ].join("\n");
 }
 
 function createNewDirectoryDiff(path: string): string {
   const displayPath = path.endsWith("/") ? path : `${path}/`;
-  return [`--- /dev/null`, `+++ ${displayPath}`, "@@", `+directory: ${path}`].join("\n");
+  return [
+    `--- /dev/null`,
+    `+++ ${displayPath}`,
+    "@@",
+    `+directory: ${path}`,
+  ].join("\n");
 }
 
 function countExactOccurrences(text: string, needle: string): number {
@@ -70,7 +88,11 @@ function countExactOccurrences(text: string, needle: string): number {
   return count;
 }
 
-function replaceExactOnce(text: string, oldText: string, newText: string): string {
+function replaceExactOnce(
+  text: string,
+  oldText: string,
+  newText: string,
+): string {
   const matchCount = countExactOccurrences(text, oldText);
   if (matchCount !== 1) {
     throw new Error("Edit proposals require oldText to match exactly once");
@@ -125,16 +147,22 @@ async function resolveNewProposalPath(workspaceRoot: string, filePath: string) {
   };
 }
 
-async function openWorkspaceFileStore(workspaceRoot: string) {
-  return LocalWorkspaceFileStore.open(workspaceRoot);
-}
-
 export async function createEditProposalForWorkspace(
   input: CreateEditProposalInput,
 ): Promise<EditProposal> {
-  const resolvedInput = await resolveProposalPath(input.workspaceRoot, input.path);
-  const store = await openWorkspaceFileStore(resolvedInput.workspaceRoot);
-  const currentContent = (await store.readTextFile(resolvedInput.workspaceRelativePath)).content;
+  const resolvedInput = await resolveProposalPath(
+    input.workspaceRoot,
+    input.path,
+  );
+  const context = await localWorkspaceFileStore.createContext(
+    resolvedInput.workspaceRoot,
+  );
+  const currentContent = (
+    await localWorkspaceFileStore.readTextFile(
+      context,
+      resolvedInput.workspaceRelativePath,
+    )
+  ).content;
   const createdAt = nowIso();
 
   if (countExactOccurrences(currentContent, input.oldText) !== 1) {
@@ -143,7 +171,11 @@ export async function createEditProposalForWorkspace(
 
   return {
     createdAt,
-    diff: createDiff(resolvedInput.workspaceRelativePath, input.oldText, input.newText),
+    diff: createDiff(
+      resolvedInput.workspaceRelativePath,
+      input.oldText,
+      input.newText,
+    ),
     id: createProposalId({
       ...input,
       workspaceRoot: resolvedInput.workspaceRoot,
@@ -162,9 +194,19 @@ export async function createEditProposalForWorkspace(
 export async function createFileProposalForWorkspace(
   input: CreateFileProposalInput,
 ): Promise<EditProposal> {
-  const resolvedInput = await resolveNewProposalPath(input.workspaceRoot, input.path);
-  const store = await openWorkspaceFileStore(resolvedInput.workspaceRoot);
-  if (await store.exists(resolvedInput.workspaceRelativePath)) {
+  const resolvedInput = await resolveNewProposalPath(
+    input.workspaceRoot,
+    input.path,
+  );
+  const context = await localWorkspaceFileStore.createContext(
+    resolvedInput.workspaceRoot,
+  );
+  if (
+    await localWorkspaceFileStore.exists(
+      context,
+      resolvedInput.workspaceRelativePath,
+    )
+  ) {
     throw new Error("Create proposal target file already exists");
   }
 
@@ -191,16 +233,29 @@ export async function createFileProposalForWorkspace(
 export async function createDirectoryProposalForWorkspace(
   input: CreateDirectoryProposalInput,
 ): Promise<EditProposal> {
-  const resolvedInput = await resolveNewProposalPath(input.workspaceRoot, input.path);
-  const store = await openWorkspaceFileStore(resolvedInput.workspaceRoot);
-  if (await store.exists(resolvedInput.workspaceRelativePath)) {
+  const resolvedInput = await resolveNewProposalPath(
+    input.workspaceRoot,
+    input.path,
+  );
+  const context = await localWorkspaceFileStore.createContext(
+    resolvedInput.workspaceRoot,
+  );
+  if (
+    await localWorkspaceFileStore.exists(
+      context,
+      resolvedInput.workspaceRelativePath,
+    )
+  ) {
     throw new Error("Create directory proposal target path already exists");
   }
   const parentRelativePath = path.relative(
     resolvedInput.workspaceRoot,
     path.dirname(resolvedInput.absolutePath),
   );
-  if (parentRelativePath && !(await store.exists(parentRelativePath))) {
+  if (
+    parentRelativePath &&
+    !(await localWorkspaceFileStore.exists(context, parentRelativePath))
+  ) {
     throw new Error("Parent directory does not exist");
   }
 
@@ -227,19 +282,29 @@ export async function createDirectoryProposalForWorkspace(
 export async function applyEditProposal(
   input: ApplyEditProposalInput,
 ): Promise<EditProposal> {
-  const store = await openWorkspaceFileStore(input.workspaceRoot);
+  const context = await localWorkspaceFileStore.createContext(
+    input.workspaceRoot,
+  );
   const resolvedInput =
-    input.proposal.operation === "create" || input.proposal.operation === "createDirectory"
+    input.proposal.operation === "create" ||
+    input.proposal.operation === "createDirectory"
       ? await resolveNewProposalPath(input.workspaceRoot, input.proposal.path)
       : await resolveProposalPath(input.workspaceRoot, input.proposal.path);
 
   if (isDirtyPath(resolvedInput.workspaceRelativePath, input.dirtyPaths)) {
-    throw new Error("Cannot apply edit proposal while the target file has unsaved editor changes");
+    throw new Error(
+      "Cannot apply edit proposal while the target file has unsaved editor changes",
+    );
   }
 
   if (input.proposal.operation === "create") {
     const updatedAt = nowIso();
-    if (await store.exists(resolvedInput.workspaceRelativePath)) {
+    if (
+      await localWorkspaceFileStore.exists(
+        context,
+        resolvedInput.workspaceRelativePath,
+      )
+    ) {
       return {
         ...input.proposal,
         status: "conflict",
@@ -247,7 +312,11 @@ export async function applyEditProposal(
       };
     }
 
-    await store.createFile(resolvedInput.workspaceRelativePath, input.proposal.newText);
+    await localWorkspaceFileStore.createFile(
+      context,
+      resolvedInput.workspaceRelativePath,
+      input.proposal.newText,
+    );
     invalidateWorkspaceStructureContext(input.workspaceRoot);
     return {
       ...input.proposal,
@@ -258,7 +327,12 @@ export async function applyEditProposal(
 
   if (input.proposal.operation === "createDirectory") {
     const updatedAt = nowIso();
-    if (await store.exists(resolvedInput.workspaceRelativePath)) {
+    if (
+      await localWorkspaceFileStore.exists(
+        context,
+        resolvedInput.workspaceRelativePath,
+      )
+    ) {
       return {
         ...input.proposal,
         status: "conflict",
@@ -269,7 +343,10 @@ export async function applyEditProposal(
       resolvedInput.workspaceRoot,
       path.dirname(resolvedInput.absolutePath),
     );
-    if (parentRelativePath && !(await store.exists(parentRelativePath))) {
+    if (
+      parentRelativePath &&
+      !(await localWorkspaceFileStore.exists(context, parentRelativePath))
+    ) {
       return {
         ...input.proposal,
         status: "conflict",
@@ -277,7 +354,10 @@ export async function applyEditProposal(
       };
     }
 
-    await store.createDirectory(resolvedInput.workspaceRelativePath);
+    await localWorkspaceFileStore.createDirectory(
+      context,
+      resolvedInput.workspaceRelativePath,
+    );
     invalidateWorkspaceStructureContext(input.workspaceRoot);
     return {
       ...input.proposal,
@@ -286,8 +366,16 @@ export async function applyEditProposal(
     };
   }
 
-  const currentContent = (await store.readTextFile(resolvedInput.workspaceRelativePath)).content;
-  const matchCount = countExactOccurrences(currentContent, input.proposal.oldText);
+  const currentContent = (
+    await localWorkspaceFileStore.readTextFile(
+      context,
+      resolvedInput.workspaceRelativePath,
+    )
+  ).content;
+  const matchCount = countExactOccurrences(
+    currentContent,
+    input.proposal.oldText,
+  );
 
   if (matchCount !== 1) {
     const updatedAt = nowIso();
@@ -304,7 +392,11 @@ export async function applyEditProposal(
     input.proposal.newText,
   );
 
-  await store.saveTextFile(resolvedInput.workspaceRelativePath, updatedContent);
+  await localWorkspaceFileStore.saveTextFile(
+    context,
+    resolvedInput.workspaceRelativePath,
+    updatedContent,
+  );
   const updatedAt = nowIso();
 
   return {

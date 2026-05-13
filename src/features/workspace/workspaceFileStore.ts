@@ -1,6 +1,19 @@
-import { lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
-import { noisyDirectoryNames, resolveWorkspaceFilePath } from "./workspaceFilePaths";
+import {
+  noisyDirectoryNames,
+  resolveWorkspaceFilePath,
+} from "./workspaceFilePaths";
 import { resolveWorkspaceRoot } from "./workspacePaths";
 
 export type WorkspaceFileTreeItem = {
@@ -26,35 +39,67 @@ export type WorkspaceRecentTextFile = {
   size: number;
 };
 
-export type WorkspaceFileStore = {
+export type WorkspaceFileContext = {
   readonly workspaceRoot: string;
-  createDirectory(workspaceRelativePath: string): Promise<string>;
-  createFile(workspaceRelativePath: string, content: string): Promise<string>;
-  delete(workspaceRelativePath: string): Promise<string>;
-  exists(workspaceRelativePath: string): Promise<boolean>;
-  getFileTree(options: {
-    filter?: string;
-    includeNoisyDirectories?: boolean;
-    limit: number;
-  }): Promise<WorkspaceFileTreeResult>;
-  getRecentTextFiles(options: {
-    maxFiles: number;
-  }): Promise<{
+};
+
+export type WorkspaceFileStore = {
+  createContext(workspaceRoot: string): Promise<WorkspaceFileContext>;
+  createDirectory(
+    context: WorkspaceFileContext,
+    workspaceRelativePath: string,
+  ): Promise<string>;
+  createFile(
+    context: WorkspaceFileContext,
+    workspaceRelativePath: string,
+    content: string,
+  ): Promise<string>;
+  delete(
+    context: WorkspaceFileContext,
+    workspaceRelativePath: string,
+  ): Promise<string>;
+  exists(
+    context: WorkspaceFileContext,
+    workspaceRelativePath: string,
+  ): Promise<boolean>;
+  getFileTree(
+    context: WorkspaceFileContext,
+    options: {
+      filter?: string;
+      includeNoisyDirectories?: boolean;
+      limit: number;
+    },
+  ): Promise<WorkspaceFileTreeResult>;
+  getRecentTextFiles(
+    context: WorkspaceFileContext,
+    options: {
+      maxFiles: number;
+    },
+  ): Promise<{
     files: WorkspaceRecentTextFile[];
     omittedFileCount: number;
     truncated: boolean;
   }>;
   readTextFile(
+    context: WorkspaceFileContext,
     workspaceRelativePath: string,
     options?: {
       maxBytes?: number;
     },
   ): Promise<WorkspaceFileContent>;
-  rename(workspaceRelativePath: string, newWorkspaceRelativePath: string): Promise<{
+  rename(
+    context: WorkspaceFileContext,
+    workspaceRelativePath: string,
+    newWorkspaceRelativePath: string,
+  ): Promise<{
     newPath: string;
     path: string;
   }>;
-  saveTextFile(workspaceRelativePath: string, content: string): Promise<string>;
+  saveTextFile(
+    context: WorkspaceFileContext,
+    workspaceRelativePath: string,
+    content: string,
+  ): Promise<string>;
 };
 
 const DEFAULT_TREE_LIMIT = 100;
@@ -81,7 +126,10 @@ async function pathExists(absolutePath: string): Promise<boolean> {
     await lstat(absolutePath);
     return true;
   } catch (error) {
-    if (error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT") {
+    if (
+      error instanceof Error &&
+      (error as NodeJS.ErrnoException).code === "ENOENT"
+    ) {
       return false;
     }
     throw error;
@@ -91,11 +139,19 @@ async function pathExists(absolutePath: string): Promise<boolean> {
 async function resolveWorkspacePathForWrite(
   workspaceRoot: string,
   workspaceRelativePath: string,
-): Promise<{ absolutePath: string; workspaceRelativePath: string; workspaceRoot: string }> {
-  const resolvedPath = await resolveWorkspaceFilePath(workspaceRoot, workspaceRelativePath, {
-    rejectHiddenSegments: true,
-    requireExisting: false,
-  });
+): Promise<{
+  absolutePath: string;
+  workspaceRelativePath: string;
+  workspaceRoot: string;
+}> {
+  const resolvedPath = await resolveWorkspaceFilePath(
+    workspaceRoot,
+    workspaceRelativePath,
+    {
+      rejectHiddenSegments: true,
+      requireExisting: false,
+    },
+  );
 
   if (!(await pathExists(resolvedPath.absolutePath))) {
     return resolvedPath;
@@ -113,7 +169,11 @@ async function resolveExistingWorkspacePath(
   options?: {
     rejectHiddenSegments?: boolean;
   },
-): Promise<{ absolutePath: string; workspaceRelativePath: string; workspaceRoot: string }> {
+): Promise<{
+  absolutePath: string;
+  workspaceRelativePath: string;
+  workspaceRoot: string;
+}> {
   return resolveWorkspaceFilePath(workspaceRoot, workspaceRelativePath, {
     rejectHiddenSegments: options?.rejectHiddenSegments,
     requireExisting: true,
@@ -131,7 +191,9 @@ async function walkDirectory(
     return { items: [], limit: DEFAULT_TREE_LIMIT, truncated: true };
   }
 
-  const directoryEntries = await readdir(absoluteDirectoryPath, { withFileTypes: true });
+  const directoryEntries = await readdir(absoluteDirectoryPath, {
+    withFileTypes: true,
+  });
   directoryEntries.sort((left, right) => left.name.localeCompare(right.name));
 
   const items: WorkspaceFileTreeItem[] = [];
@@ -147,7 +209,11 @@ async function walkDirectory(
       continue;
     }
 
-    if (!includeNoisyDirectories && entry.isDirectory() && noisyDirectoryNames.has(entry.name)) {
+    if (
+      !includeNoisyDirectories &&
+      entry.isDirectory() &&
+      noisyDirectoryNames.has(entry.name)
+    ) {
       continue;
     }
 
@@ -230,7 +296,12 @@ async function fileLooksTextLike(absolutePath: string): Promise<boolean> {
   try {
     let position = 0;
     while (true) {
-      const { bytesRead } = await handle.read(buffer, 0, buffer.length, position);
+      const { bytesRead } = await handle.read(
+        buffer,
+        0,
+        buffer.length,
+        position,
+      );
       if (bytesRead === 0) {
         return true;
       }
@@ -257,7 +328,9 @@ async function walkRecentTextFiles(
   relativeDirectoryPath: string,
   candidates: RecentTextCandidate[],
 ): Promise<void> {
-  const directoryEntries = await readdir(absoluteDirectoryPath, { withFileTypes: true });
+  const directoryEntries = await readdir(absoluteDirectoryPath, {
+    withFileTypes: true,
+  });
   directoryEntries.sort((left, right) => left.name.localeCompare(right.name));
 
   for (const entry of directoryEntries) {
@@ -270,7 +343,10 @@ async function walkRecentTextFiles(
         continue;
       }
 
-      const childRelativePath = toRelativePath(relativeDirectoryPath, entry.name);
+      const childRelativePath = toRelativePath(
+        relativeDirectoryPath,
+        entry.name,
+      );
       await walkRecentTextFiles(
         path.join(absoluteDirectoryPath, entry.name),
         childRelativePath,
@@ -302,148 +378,228 @@ async function walkRecentTextFiles(
   }
 }
 
-export class LocalWorkspaceFileStore implements WorkspaceFileStore {
-  private constructor(public readonly workspaceRoot: string) {}
+async function createLocalWorkspaceFileContext(
+  workspaceRoot: string,
+): Promise<WorkspaceFileContext> {
+  const resolvedWorkspaceRoot = await resolveWorkspaceRoot(workspaceRoot);
+  return { workspaceRoot: resolvedWorkspaceRoot };
+}
 
-  static async open(workspaceRoot: string): Promise<LocalWorkspaceFileStore> {
-    const resolvedWorkspaceRoot = await resolveWorkspaceRoot(workspaceRoot);
-    return new LocalWorkspaceFileStore(resolvedWorkspaceRoot);
+async function createWorkspaceDirectory(
+  context: WorkspaceFileContext,
+  workspaceRelativePath: string,
+): Promise<string> {
+  const resolvedPath = await resolveWorkspacePathForWrite(
+    context.workspaceRoot,
+    workspaceRelativePath,
+  );
+  if (await pathExists(resolvedPath.absolutePath)) {
+    throw Object.assign(new Error("Target path already exists"), {
+      status: 409,
+    });
   }
 
-  async createDirectory(workspaceRelativePath: string): Promise<string> {
-    const resolvedPath = await resolveWorkspacePathForWrite(this.workspaceRoot, workspaceRelativePath);
-    if (await pathExists(resolvedPath.absolutePath)) {
-      throw Object.assign(new Error("Target path already exists"), { status: 409 });
-    }
+  await mkdir(resolvedPath.absolutePath);
+  return resolvedPath.workspaceRelativePath;
+}
 
-    await mkdir(resolvedPath.absolutePath);
-    return resolvedPath.workspaceRelativePath;
+async function createWorkspaceFile(
+  context: WorkspaceFileContext,
+  workspaceRelativePath: string,
+  content: string,
+): Promise<string> {
+  const resolvedPath = await resolveWorkspacePathForWrite(
+    context.workspaceRoot,
+    workspaceRelativePath,
+  );
+  if (await pathExists(resolvedPath.absolutePath)) {
+    throw Object.assign(new Error("Target path already exists"), {
+      status: 409,
+    });
   }
 
-  async createFile(workspaceRelativePath: string, content: string): Promise<string> {
-    const resolvedPath = await resolveWorkspacePathForWrite(this.workspaceRoot, workspaceRelativePath);
-    if (await pathExists(resolvedPath.absolutePath)) {
-      throw Object.assign(new Error("Target path already exists"), { status: 409 });
-    }
+  await mkdir(path.dirname(resolvedPath.absolutePath), { recursive: true });
+  await writeFile(resolvedPath.absolutePath, content, {
+    flag: "wx",
+    encoding: "utf8",
+  });
+  return resolvedPath.workspaceRelativePath;
+}
 
-    await mkdir(path.dirname(resolvedPath.absolutePath), { recursive: true });
-    await writeFile(resolvedPath.absolutePath, content, { flag: "wx", encoding: "utf8" });
-    return resolvedPath.workspaceRelativePath;
-  }
-
-  async delete(workspaceRelativePath: string): Promise<string> {
-    const resolvedPath = await resolveExistingWorkspacePath(this.workspaceRoot, workspaceRelativePath, {
+async function deleteWorkspacePath(
+  context: WorkspaceFileContext,
+  workspaceRelativePath: string,
+): Promise<string> {
+  const resolvedPath = await resolveExistingWorkspacePath(
+    context.workspaceRoot,
+    workspaceRelativePath,
+    {
       rejectHiddenSegments: true,
-    });
-    await rm(resolvedPath.absolutePath, { recursive: true });
-    return resolvedPath.workspaceRelativePath;
-  }
+    },
+  );
+  await rm(resolvedPath.absolutePath, { recursive: true });
+  return resolvedPath.workspaceRelativePath;
+}
 
-  async exists(workspaceRelativePath: string): Promise<boolean> {
-    const resolvedPath = await resolveWorkspaceFilePath(this.workspaceRoot, workspaceRelativePath, {
+async function workspacePathExists(
+  context: WorkspaceFileContext,
+  workspaceRelativePath: string,
+): Promise<boolean> {
+  const resolvedPath = await resolveWorkspaceFilePath(
+    context.workspaceRoot,
+    workspaceRelativePath,
+    {
       requireExisting: false,
-    });
-    return pathExists(resolvedPath.absolutePath);
-  }
+    },
+  );
+  return pathExists(resolvedPath.absolutePath);
+}
 
-  async getFileTree(options: {
+async function getWorkspaceFileTree(
+  context: WorkspaceFileContext,
+  options: {
     filter?: string;
     includeNoisyDirectories?: boolean;
     limit: number;
-  }): Promise<WorkspaceFileTreeResult> {
-    const filter = normalizeFilter(options.filter ?? "");
-    const limit = Number.isSafeInteger(options.limit) && options.limit > 0 ? options.limit : DEFAULT_TREE_LIMIT;
-    const walkResult = await walkDirectory(
-      this.workspaceRoot,
-      "",
-      filter,
-      options.includeNoisyDirectories ?? false,
-      limit,
-    );
+  },
+): Promise<WorkspaceFileTreeResult> {
+  const filter = normalizeFilter(options.filter ?? "");
+  const limit =
+    Number.isSafeInteger(options.limit) && options.limit > 0
+      ? options.limit
+      : DEFAULT_TREE_LIMIT;
+  const walkResult = await walkDirectory(
+    context.workspaceRoot,
+    "",
+    filter,
+    options.includeNoisyDirectories ?? false,
+    limit,
+  );
 
-    return {
-      items: walkResult.items,
-      limit,
-      truncated: walkResult.truncated,
-    };
-  }
+  return {
+    items: walkResult.items,
+    limit,
+    truncated: walkResult.truncated,
+  };
+}
 
-  async getRecentTextFiles(options: {
+async function getWorkspaceRecentTextFiles(
+  context: WorkspaceFileContext,
+  options: {
     maxFiles: number;
-  }): Promise<{
-    files: WorkspaceRecentTextFile[];
-    omittedFileCount: number;
-    truncated: boolean;
-  }> {
-    const maxFiles =
-      Number.isSafeInteger(options.maxFiles) && options.maxFiles > 0 ? options.maxFiles : 10;
-    const candidates: RecentTextCandidate[] = [];
+  },
+): Promise<{
+  files: WorkspaceRecentTextFile[];
+  omittedFileCount: number;
+  truncated: boolean;
+}> {
+  const maxFiles =
+    Number.isSafeInteger(options.maxFiles) && options.maxFiles > 0
+      ? options.maxFiles
+      : 10;
+  const candidates: RecentTextCandidate[] = [];
 
-    await walkRecentTextFiles(this.workspaceRoot, "", candidates);
+  await walkRecentTextFiles(context.workspaceRoot, "", candidates);
 
-    candidates.sort((left, right) => {
-      if (left.mtimeMs !== right.mtimeMs) {
-        return right.mtimeMs - left.mtimeMs;
-      }
-
-      return left.path.localeCompare(right.path);
-    });
-
-    const files = candidates.slice(0, maxFiles).map((candidate) => ({
-      mtime: new Date(candidate.mtimeMs).toISOString(),
-      path: candidate.path,
-      size: candidate.size,
-    }));
-
-    return {
-      files,
-      omittedFileCount: Math.max(0, candidates.length - files.length),
-      truncated: candidates.length > files.length,
-    };
-  }
-
-  async readTextFile(
-    workspaceRelativePath: string,
-    options?: {
-      maxBytes?: number;
-    },
-  ): Promise<WorkspaceFileContent> {
-    const resolvedPath = await resolveExistingWorkspacePath(this.workspaceRoot, workspaceRelativePath);
-    const fileBuffer = await readTextBuffer(resolvedPath.absolutePath, options?.maxBytes);
-
-    return {
-      content: fileBuffer.buffer.toString("utf8"),
-      path: resolvedPath.workspaceRelativePath,
-      truncated: fileBuffer.truncated,
-    };
-  }
-
-  async rename(
-    workspaceRelativePath: string,
-    newWorkspaceRelativePath: string,
-  ): Promise<{ newPath: string; path: string }> {
-    const source = await resolveExistingWorkspacePath(this.workspaceRoot, workspaceRelativePath, {
-      rejectHiddenSegments: true,
-    });
-    const target = await resolveWorkspacePathForWrite(this.workspaceRoot, newWorkspaceRelativePath);
-
-    if (await pathExists(target.absolutePath)) {
-      throw Object.assign(new Error("Target path already exists"), { status: 409 });
+  candidates.sort((left, right) => {
+    if (left.mtimeMs !== right.mtimeMs) {
+      return right.mtimeMs - left.mtimeMs;
     }
 
-    await mkdir(path.dirname(target.absolutePath), { recursive: true });
-    await rename(source.absolutePath, target.absolutePath);
+    return left.path.localeCompare(right.path);
+  });
 
-    return {
-      newPath: target.workspaceRelativePath,
-      path: source.workspaceRelativePath,
-    };
-  }
+  const files = candidates.slice(0, maxFiles).map((candidate) => ({
+    mtime: new Date(candidate.mtimeMs).toISOString(),
+    path: candidate.path,
+    size: candidate.size,
+  }));
 
-  async saveTextFile(workspaceRelativePath: string, content: string): Promise<string> {
-    const resolvedPath = await resolveWorkspacePathForWrite(this.workspaceRoot, workspaceRelativePath);
-    await mkdir(path.dirname(resolvedPath.absolutePath), { recursive: true });
-    await writeFile(resolvedPath.absolutePath, content, "utf8");
-    return resolvedPath.workspaceRelativePath;
-  }
+  return {
+    files,
+    omittedFileCount: Math.max(0, candidates.length - files.length),
+    truncated: candidates.length > files.length,
+  };
 }
+
+async function readWorkspaceTextFile(
+  context: WorkspaceFileContext,
+  workspaceRelativePath: string,
+  options?: {
+    maxBytes?: number;
+  },
+): Promise<WorkspaceFileContent> {
+  const resolvedPath = await resolveExistingWorkspacePath(
+    context.workspaceRoot,
+    workspaceRelativePath,
+  );
+  const fileBuffer = await readTextBuffer(
+    resolvedPath.absolutePath,
+    options?.maxBytes,
+  );
+
+  return {
+    content: fileBuffer.buffer.toString("utf8"),
+    path: resolvedPath.workspaceRelativePath,
+    truncated: fileBuffer.truncated,
+  };
+}
+
+async function renameWorkspacePath(
+  context: WorkspaceFileContext,
+  workspaceRelativePath: string,
+  newWorkspaceRelativePath: string,
+): Promise<{ newPath: string; path: string }> {
+  const source = await resolveExistingWorkspacePath(
+    context.workspaceRoot,
+    workspaceRelativePath,
+    {
+      rejectHiddenSegments: true,
+    },
+  );
+  const target = await resolveWorkspacePathForWrite(
+    context.workspaceRoot,
+    newWorkspaceRelativePath,
+  );
+
+  if (await pathExists(target.absolutePath)) {
+    throw Object.assign(new Error("Target path already exists"), {
+      status: 409,
+    });
+  }
+
+  await mkdir(path.dirname(target.absolutePath), { recursive: true });
+  await rename(source.absolutePath, target.absolutePath);
+
+  return {
+    newPath: target.workspaceRelativePath,
+    path: source.workspaceRelativePath,
+  };
+}
+
+async function saveWorkspaceTextFile(
+  context: WorkspaceFileContext,
+  workspaceRelativePath: string,
+  content: string,
+): Promise<string> {
+  const resolvedPath = await resolveWorkspacePathForWrite(
+    context.workspaceRoot,
+    workspaceRelativePath,
+  );
+  await mkdir(path.dirname(resolvedPath.absolutePath), { recursive: true });
+  await writeFile(resolvedPath.absolutePath, content, "utf8");
+  return resolvedPath.workspaceRelativePath;
+}
+
+export const localWorkspaceFileStore: WorkspaceFileStore = {
+  createContext: createLocalWorkspaceFileContext,
+  createDirectory: createWorkspaceDirectory,
+  createFile: createWorkspaceFile,
+  delete: deleteWorkspacePath,
+  exists: workspacePathExists,
+  getFileTree: getWorkspaceFileTree,
+  getRecentTextFiles: getWorkspaceRecentTextFiles,
+  readTextFile: readWorkspaceTextFile,
+  rename: renameWorkspacePath,
+  saveTextFile: saveWorkspaceTextFile,
+};
