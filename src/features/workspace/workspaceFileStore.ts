@@ -1,4 +1,4 @@
-import { lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { noisyDirectoryNames, resolveWorkspaceFilePath } from "./workspaceFilePaths";
 import { resolveWorkspaceRoot } from "./workspacePaths";
@@ -20,6 +20,12 @@ export type WorkspaceFileContent = {
   truncated: boolean;
 };
 
+export type WorkspaceRecentTextFile = {
+  mtime: string;
+  path: string;
+  size: number;
+};
+
 export type WorkspaceFileStore = {
   readonly workspaceRoot: string;
   createDirectory(workspaceRelativePath: string): Promise<string>;
@@ -31,6 +37,13 @@ export type WorkspaceFileStore = {
     includeNoisyDirectories?: boolean;
     limit: number;
   }): Promise<WorkspaceFileTreeResult>;
+  getRecentTextFiles(options: {
+    maxFiles: number;
+  }): Promise<{
+    files: WorkspaceRecentTextFile[];
+    omittedFileCount: number;
+    truncated: boolean;
+  }>;
   readTextFile(
     workspaceRelativePath: string,
     options?: {
@@ -45,6 +58,7 @@ export type WorkspaceFileStore = {
 };
 
 const DEFAULT_TREE_LIMIT = 100;
+const NULL_BYTE_SCAN_SIZE = 8 * 1024;
 
 function normalizeFilter(filter: string): string {
   return filter.trim().toLowerCase();
@@ -205,6 +219,89 @@ async function readTextBuffer(
   return { buffer, truncated: false };
 }
 
+function toWorkspacePath(filePath: string): string {
+  return filePath.split(path.sep).join("/");
+}
+
+async function fileLooksTextLike(absolutePath: string): Promise<boolean> {
+  const handle = await open(absolutePath, "r");
+  const buffer = Buffer.alloc(NULL_BYTE_SCAN_SIZE);
+
+  try {
+    let position = 0;
+    while (true) {
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, position);
+      if (bytesRead === 0) {
+        return true;
+      }
+
+      if (buffer.subarray(0, bytesRead).includes(0x00)) {
+        return false;
+      }
+
+      position += bytesRead;
+    }
+  } finally {
+    await handle.close();
+  }
+}
+
+type RecentTextCandidate = {
+  mtimeMs: number;
+  path: string;
+  size: number;
+};
+
+async function walkRecentTextFiles(
+  absoluteDirectoryPath: string,
+  relativeDirectoryPath: string,
+  candidates: RecentTextCandidate[],
+): Promise<void> {
+  const directoryEntries = await readdir(absoluteDirectoryPath, { withFileTypes: true });
+  directoryEntries.sort((left, right) => left.name.localeCompare(right.name));
+
+  for (const entry of directoryEntries) {
+    if (entry.isSymbolicLink()) {
+      continue;
+    }
+
+    if (entry.isDirectory()) {
+      if (noisyDirectoryNames.has(entry.name)) {
+        continue;
+      }
+
+      const childRelativePath = toRelativePath(relativeDirectoryPath, entry.name);
+      await walkRecentTextFiles(
+        path.join(absoluteDirectoryPath, entry.name),
+        childRelativePath,
+        candidates,
+      );
+      continue;
+    }
+
+    if (!entry.isFile()) {
+      continue;
+    }
+
+    const childRelativePath = toRelativePath(relativeDirectoryPath, entry.name);
+    const absolutePath = path.join(absoluteDirectoryPath, entry.name);
+    try {
+      const fileStat = await stat(absolutePath);
+      if (!fileStat.isFile() || !(await fileLooksTextLike(absolutePath))) {
+        continue;
+      }
+
+      candidates.push({
+        mtimeMs: fileStat.mtimeMs,
+        path: toWorkspacePath(childRelativePath),
+        size: fileStat.size,
+      });
+    } catch {
+      continue;
+    }
+  }
+}
+
 export class LocalWorkspaceFileStore implements WorkspaceFileStore {
   private constructor(public readonly workspaceRoot: string) {}
 
@@ -268,6 +365,40 @@ export class LocalWorkspaceFileStore implements WorkspaceFileStore {
       items: walkResult.items,
       limit,
       truncated: walkResult.truncated,
+    };
+  }
+
+  async getRecentTextFiles(options: {
+    maxFiles: number;
+  }): Promise<{
+    files: WorkspaceRecentTextFile[];
+    omittedFileCount: number;
+    truncated: boolean;
+  }> {
+    const maxFiles =
+      Number.isSafeInteger(options.maxFiles) && options.maxFiles > 0 ? options.maxFiles : 10;
+    const candidates: RecentTextCandidate[] = [];
+
+    await walkRecentTextFiles(this.workspaceRoot, "", candidates);
+
+    candidates.sort((left, right) => {
+      if (left.mtimeMs !== right.mtimeMs) {
+        return right.mtimeMs - left.mtimeMs;
+      }
+
+      return left.path.localeCompare(right.path);
+    });
+
+    const files = candidates.slice(0, maxFiles).map((candidate) => ({
+      mtime: new Date(candidate.mtimeMs).toISOString(),
+      path: candidate.path,
+      size: candidate.size,
+    }));
+
+    return {
+      files,
+      omittedFileCount: Math.max(0, candidates.length - files.length),
+      truncated: candidates.length > files.length,
     };
   }
 

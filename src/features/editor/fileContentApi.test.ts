@@ -42,6 +42,11 @@ describe("file content API", () => {
       },
       exists: async () => false,
       getFileTree: async () => ({ items: [], limit: 100, truncated: false }),
+      getRecentTextFiles: async () => ({
+        files: [],
+        omittedFileCount: 0,
+        truncated: false,
+      }),
       readTextFile: async (filePath) => {
         calls.push(`read:${filePath}`);
         return { content: "from store", path: "normalized.txt", truncated: false };
