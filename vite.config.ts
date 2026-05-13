@@ -5,6 +5,7 @@ import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 import { createAgentChatApiHandler } from "./src/features/ai-chat/agentChatApi";
 import { createConversationApiHandler } from "./src/features/ai-chat/conversationApi";
+import { createLlmSecretApiHandler } from "./src/features/ai-agent/llmSecretApi";
 import { createModelProviderApiHandler } from "./src/features/ai-agent/modelProviderApi";
 import { createFileContentApiHandler } from "./src/features/editor/fileContentApi";
 import { createFileOperationsApiHandler } from "./src/features/file-tree/fileOperationsApi";
@@ -38,6 +39,7 @@ export default defineConfig(({ mode }) => {
   const fileContentApiHandler = createFileContentApiHandler();
   const conversationApiHandler = createConversationApiHandler();
   const agentChatApiHandler = createAgentChatApiHandler();
+  const llmSecretApiHandler = createLlmSecretApiHandler();
   const modelProviderApiHandler = createModelProviderApiHandler();
 
   return {
@@ -161,6 +163,23 @@ export default defineConfig(({ mode }) => {
               method: request.method,
             });
             const apiResponse = await modelProviderApiHandler(apiRequest);
+            await writeWebResponseToNodeResponse(response, apiResponse);
+          });
+          server.middlewares.use("/api/llm/secrets", async (request, response) => {
+            const chunks: Buffer[] = [];
+            for await (const chunk of request) {
+              chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+            }
+
+            const apiRequest = new Request(
+              `http://localhost/api/llm/secrets${request.url ?? ""}`,
+              {
+                body: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
+                headers: request.headers as HeadersInit,
+                method: request.method,
+              },
+            );
+            const apiResponse = await llmSecretApiHandler(apiRequest);
             await writeWebResponseToNodeResponse(response, apiResponse);
           });
         },

@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { createModelProviderApiHandler } from "./modelProviderApi";
+import { createLlmSecretStore, type SystemCredentialAdapter } from "./llmSecretStore";
+
+function memoryAdapter(initial: Record<string, string> = {}): SystemCredentialAdapter {
+  const values = new Map(Object.entries(initial));
+
+  return {
+    async deletePassword(_service, account) {
+      values.delete(account);
+    },
+    async getPassword(_service, account) {
+      return values.get(account) ?? null;
+    },
+    async setPassword(_service, account, password) {
+      values.set(account, password);
+    },
+  };
+}
 
 describe("model provider API", () => {
   it("returns allowed provider and model choices with availability reasons", async () => {
@@ -64,5 +81,37 @@ describe("model provider API", () => {
     );
 
     expect(response.status).toBe(405);
+  });
+
+  it("marks models available when the API key comes from the system secret store", async () => {
+    const response = await createModelProviderApiHandler({
+      config: {
+        providers: {
+          deepseek: {},
+          gemini: {},
+          openai: {},
+        },
+      },
+      secretStore: createLlmSecretStore({
+        adapter: memoryAdapter({ "simple-ai-agent/openai": "openai-system-secret" }),
+        env: {},
+      }),
+    })(new Request("http://localhost/api/llm/providers"));
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.providers.find((provider: { id: string }) => provider.id === "openai")).toEqual({
+      displayName: "OpenAI",
+      id: "openai",
+      models: [
+        {
+          available: true,
+          displayName: "GPT 5.4 Mini",
+          id: "gpt-5.4-mini",
+          supportsTools: true,
+        },
+      ],
+    });
+    expect(JSON.stringify(body)).not.toContain("openai-system-secret");
   });
 });

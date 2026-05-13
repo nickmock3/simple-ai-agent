@@ -10,6 +10,7 @@ import {
   type ModelProvider,
   type ResolvedChatModelSelection,
 } from "../ai-agent/modelProvider";
+import { createLlmSecretStore, type LlmSecretStore } from "../ai-agent/llmSecretStore";
 import { readLlmProviderConfig, type LlmProviderConfig } from "../ai-agent/runtimeEnv";
 import {
   type AgentLoopEvent,
@@ -60,6 +61,7 @@ export type AgentChatApiOptions = {
   modelProvider?: ModelProvider;
   modelProviderFactory?: ModelProviderFactory;
   runAgentLoop?: RunAgentLoopFunction;
+  secretStore?: LlmSecretStore;
 };
 
 function jsonResponse<TBody>(body: TBody, status: number): Response {
@@ -156,11 +158,44 @@ function selectedProfile(selection: ResolvedChatModelSelection): AgentProfile {
   };
 }
 
+async function resolveSecretBackedProviderConfig(
+  config: LlmProviderConfig,
+  secretStore: LlmSecretStore,
+): Promise<LlmProviderConfig> {
+  return {
+    ...config,
+    providers: {
+      deepseek: {
+        ...config.providers.deepseek,
+        apiKey:
+          config.providers.deepseek.apiKey ??
+          await secretStore.getApiKey("deepseek") ??
+          undefined,
+      },
+      gemini: {
+        ...config.providers.gemini,
+        apiKey:
+          config.providers.gemini.apiKey ??
+          await secretStore.getApiKey("gemini") ??
+          undefined,
+      },
+      openai: {
+        ...config.providers.openai,
+        apiKey:
+          config.providers.openai.apiKey ??
+          await secretStore.getApiKey("openai") ??
+          undefined,
+      },
+    },
+  };
+}
+
 export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
   const dataRoot = options.dataRoot ?? defaultConversationDataRoot();
-  const llmProviderConfig = options.llmProviderConfig ?? readLlmProviderConfig();
-  const llmProviderPlugins =
-    options.llmProviderPlugins ?? createLlmProviderPlugins({ config: llmProviderConfig });
+  const baseLlmProviderConfig = options.llmProviderConfig ?? readLlmProviderConfig();
+  const secretStore =
+    options.secretStore ??
+    createLlmSecretStore({ env: options.llmProviderConfig ? {} : process.env });
   const runAgentLoop = options.runAgentLoop ?? defaultRunAgentLoop;
 
   return async function agentChatApiHandler(request: Request): Promise<Response> {
@@ -174,6 +209,12 @@ export function createAgentChatApiHandler(options: AgentChatApiOptions = {}) {
         return jsonResponse({ message: "Invalid chat message request" }, 400);
       }
 
+      const llmProviderConfig = await resolveSecretBackedProviderConfig(
+        baseLlmProviderConfig,
+        secretStore,
+      );
+      const llmProviderPlugins =
+        options.llmProviderPlugins ?? createLlmProviderPlugins({ config: llmProviderConfig });
       const selection = resolveChatModelSelection({
         config: llmProviderConfig,
         plugins: llmProviderPlugins,
