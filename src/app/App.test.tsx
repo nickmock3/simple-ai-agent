@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { RouterProvider, createMemoryHistory } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "./App";
+import { getRouter } from "../router";
 
 vi.mock("../features/workspace/WorkspaceBar", () => ({
   WorkspaceBar: ({
@@ -152,6 +153,18 @@ function providerResponse() {
   );
 }
 
+async function renderApp(initialPath = "/editor") {
+  const router = getRouter({
+    history: createMemoryHistory({ initialEntries: [initialPath] }),
+  });
+
+  await act(async () => {
+    await router.load();
+  });
+
+  return render(<RouterProvider router={router} />);
+}
+
 describe("App", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -162,8 +175,8 @@ describe("App", () => {
     localStorage.clear();
   });
 
-  it("renders the three-pane editor shell", () => {
-    render(<App />);
+  it("renders the three-pane editor shell", async () => {
+    await renderApp("/editor");
 
     expect(screen.getByRole("main", { name: "シンプルAIエージェント" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "ワークスペースを開く" })).toBeInTheDocument();
@@ -172,9 +185,9 @@ describe("App", () => {
     expect(screen.getByRole("complementary", { name: "AIチャット" })).toBeInTheDocument();
   });
 
-  it("saves a selected workspace root to localStorage", () => {
+  it("saves a selected workspace root to localStorage", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(providerResponse());
-    render(<App />);
+    await renderApp("/editor");
 
     fireEvent.click(screen.getByRole("button", { name: "ワークスペースを開く" }));
 
@@ -191,7 +204,7 @@ describe("App", () => {
       }),
     );
 
-    render(<App />);
+    await renderApp("/editor");
 
     expect(screen.getByText("workspace none")).toBeInTheDocument();
 
@@ -217,7 +230,7 @@ describe("App", () => {
       }),
     );
 
-    render(<App />);
+    await renderApp("/editor");
 
     await waitFor(() => {
       expect(localStorage.getItem("simple-ai-agent:last-workspace-root")).toBeNull();
@@ -225,9 +238,9 @@ describe("App", () => {
     expect(screen.getByText("workspace none")).toBeInTheDocument();
   });
 
-  it("refreshes the file tree after an AI create proposal is applied", () => {
+  it("refreshes the file tree after an AI create proposal is applied", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(providerResponse());
-    render(<App />);
+    await renderApp("/editor");
 
     fireEvent.click(screen.getByRole("button", { name: "ワークスペースを開く" }));
     expect(screen.getByText("file tree refresh 0")).toBeInTheDocument();
@@ -237,8 +250,8 @@ describe("App", () => {
     expect(screen.getByText("file tree refresh 1")).toBeInTheDocument();
   });
 
-  it("passes selected editor text to the chat pane", () => {
-    render(<App />);
+  it("passes selected editor text to the chat pane", async () => {
+    await renderApp("/editor");
 
     expect(screen.getByText("appended text none")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "選択範囲をチャットへ送る" }));
@@ -248,18 +261,20 @@ describe("App", () => {
 
   it("switches to the settings page from the app sidebar, persists UI settings, and shares model selection with chat", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(providerResponse());
-    render(<App />);
+    await renderApp("/editor");
 
     expect(screen.getByRole("navigation", { name: "画面切り替え" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "エディット画面" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("button", { name: "設定ページ" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: "エディット画面" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "設定ページ" })).not.toHaveAttribute("aria-current");
     expect(screen.queryByRole("button", { name: "設定を開く" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "ワークスペースを開く" }));
-    fireEvent.click(screen.getByRole("button", { name: "設定ページ" }));
+    fireEvent.click(screen.getByRole("link", { name: "設定ページ" }));
 
-    expect(screen.getByRole("button", { name: "設定ページ" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("button", { name: "エディット画面" })).not.toHaveAttribute("aria-current");
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: "設定ページ" })).toHaveAttribute("aria-current", "page");
+    });
+    expect(screen.getByRole("link", { name: "エディット画面" })).not.toHaveAttribute("aria-current");
     expect(screen.queryByRole("region", { name: "エディターワークスペース" })).not.toBeInTheDocument();
     const settingsPage = await screen.findByRole("region", { name: "設定" });
     expect(screen.queryByRole("dialog", { name: "設定" })).not.toBeInTheDocument();
@@ -270,24 +285,39 @@ describe("App", () => {
 
     expect(screen.getAllByRole("option", { name: /Gemini 3.1 Flash Lite/ })[0]).toBeDisabled();
     expect(screen.getByText("Gemini のAPIキーが未設定です。")).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "ファイルツリー" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "テキストエディター" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "AIチャット" })).not.toBeInTheDocument();
+    expect(localStorage.getItem("simple-ai-agent:user-settings:v1")).toContain("gpt-5.4-mini");
+
+    fireEvent.click(screen.getByRole("link", { name: "エディット画面" }));
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "エディターワークスペース" })).toBeInTheDocument();
+    });
     expect(screen.getByText("chat model openai/gpt-5.4-mini")).toBeInTheDocument();
     expect(screen.getByText("wrap lines no")).toBeInTheDocument();
     expect(screen.getByText("show noisy yes")).toBeInTheDocument();
-    expect(localStorage.getItem("simple-ai-agent:user-settings:v1")).toContain("gpt-5.4-mini");
-
-    fireEvent.click(screen.getByRole("button", { name: "エディット画面" }));
-    expect(screen.getByRole("region", { name: "エディターワークスペース" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("mock chat model"), {
       target: { value: "deepseek:deepseek-v4-pro" },
     });
     expect(screen.getByText("chat model deepseek/deepseek-v4-pro")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "設定ページ" }));
+    fireEvent.click(screen.getByRole("link", { name: "設定ページ" }));
     expect(settingsPage).not.toBeInTheDocument();
     expect(await screen.findByLabelText("LLMモデル")).toHaveValue("deepseek:deepseek-v4-pro");
   });
 
-  it("does not restore the last workspace when the setting is disabled", () => {
+  it("renders /settings as a normal routed page without the editor panes", async () => {
+    await renderApp("/settings");
+
+    expect(screen.getByRole("link", { name: "設定ページ" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("region", { name: "設定" })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "ファイルツリー" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "テキストエディター" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "AIチャット" })).not.toBeInTheDocument();
+  });
+
+  it("does not restore the last workspace when the setting is disabled", async () => {
     localStorage.setItem("simple-ai-agent:last-workspace-root", "/tmp/stored-workspace");
     localStorage.setItem(
       "simple-ai-agent:user-settings:v1",
@@ -299,23 +329,23 @@ describe("App", () => {
     );
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(providerResponse());
 
-    render(<App />);
+    await renderApp("/editor");
 
     expect(screen.getByText("workspace none")).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalledWith("/api/workspace/validate", expect.anything());
   });
 
-  it("falls back to safe default settings when saved settings are invalid", () => {
+  it("falls back to safe default settings when saved settings are invalid", async () => {
     localStorage.setItem("simple-ai-agent:user-settings:v1", "{bad json");
 
-    render(<App />);
+    await renderApp("/editor");
 
     expect(screen.getByText("wrap lines yes")).toBeInTheDocument();
     expect(screen.getByText("show noisy no")).toBeInTheDocument();
   });
 
-  it("resizes the editor and chat panes by dragging the divider and resets them", () => {
-    render(<App />);
+  it("resizes the editor and chat panes by dragging the divider and resets them", async () => {
+    await renderApp("/editor");
 
     const layout = screen.getByRole("region", { name: "エディターワークスペース" });
     vi.spyOn(layout, "getBoundingClientRect").mockReturnValue({

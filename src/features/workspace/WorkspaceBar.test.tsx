@@ -1,6 +1,19 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { RouterProvider, createMemoryHistory } from "@tanstack/react-router";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { App } from "../../app/App";
+import { getRouter } from "../../router";
+
+async function renderApp() {
+  const router = getRouter({
+    history: createMemoryHistory({ initialEntries: ["/editor"] }),
+  });
+
+  await act(async () => {
+    await router.load();
+  });
+
+  return render(<RouterProvider router={router} />);
+}
 
 describe("WorkspaceBar", () => {
   afterEach(() => {
@@ -8,15 +21,15 @@ describe("WorkspaceBar", () => {
     vi.restoreAllMocks();
   });
 
-  it("starts without an active workspace", () => {
-    render(<App />);
+  it("starts without an active workspace", async () => {
+    await renderApp();
 
     expect(screen.getByText("未選択")).toBeInTheDocument();
     expect(screen.getByText("ワークスペースを選択してください。")).toBeInTheDocument();
   });
 
-  it("keeps only meaningful header actions available", () => {
-    render(<App />);
+  it("keeps only meaningful header actions available", async () => {
+    await renderApp();
 
     expect(screen.getByRole("button", { name: "ワークスペースを開く" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "テンプレートを適用" })).toBeDisabled();
@@ -35,7 +48,7 @@ describe("WorkspaceBar", () => {
       }),
     );
 
-    render(<App />);
+    await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "ワークスペースを開く" }));
 
     await waitFor(() => {
@@ -54,7 +67,7 @@ describe("WorkspaceBar", () => {
       ),
     );
 
-    render(<App />);
+    await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "ワークスペースを開く" }));
 
     await waitFor(() => {
@@ -100,7 +113,7 @@ describe("WorkspaceBar", () => {
       });
     });
 
-    render(<App />);
+    await renderApp();
 
     await screen.findByText("/Users/ryo/project");
     fireEvent.click(screen.getByRole("button", { name: "テンプレートを適用" }));

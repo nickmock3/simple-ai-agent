@@ -1,13 +1,19 @@
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
   type CSSProperties,
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { FiEdit3, FiSliders } from "react-icons/fi";
 import { FaUndo } from "react-icons/fa";
+import { Link, Outlet } from "@tanstack/react-router";
 import { ChatPane, type AppliedEditProposal } from "../features/ai-chat/ChatPane";
 import { EditorPane } from "../features/editor/EditorPane";
 import { FileTreePane } from "../features/file-tree/FileTreePane";
@@ -36,14 +42,54 @@ type ResizedPaneWidths = {
   right: number;
 };
 
-type AppView = "editor" | "settings";
-
 type ResizeDragState = {
   layoutWidth: number;
   startCenterWidth: number;
   startClientX: number;
   startRightWidth: number;
 };
+
+type AppContextValue = {
+  dirtyPaths: string[];
+  editorRefreshKey: number;
+  fileTreeRefreshKey: number;
+  handleAppliedEdit: (proposal: AppliedEditProposal) => void;
+  handleDirtyStateChange: (path: string | null, isDirty: boolean) => void;
+  handleFileOperation: (
+    operation:
+      | { kind: "directory" | "file"; operation: "create"; path: string }
+      | { operation: "delete"; path: string }
+      | { newPath: string; operation: "rename"; path: string },
+  ) => void;
+  handleResetPaneWidths: () => void;
+  handleResizeStart: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  handleSendEditorSelectionToChat: (text: string) => void;
+  isPaneResizeDragging: boolean;
+  layoutRef: MutableRefObject<HTMLElement | null>;
+  llmProviders: LlmProviderChoice[];
+  paneWidths: ResizedPaneWidths | null;
+  selectedPath: string | null;
+  setSelectedPath: (path: string | null) => void;
+  setDirtyPaths: Dispatch<SetStateAction<string[]>>;
+  setSettings: Dispatch<SetStateAction<UserSettings>>;
+  settings: UserSettings;
+  settingsError: string | null;
+  threePaneLayoutStyle: CSSProperties | undefined;
+  workspaceRoot: string | null;
+  chatAppendRequest: { id: number; text: string } | null;
+};
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function useAppContext() {
+  const value = useContext(AppContext);
+
+  if (!value) {
+    throw new Error("useAppContext must be used inside App.");
+  }
+
+  return value;
+}
 
 function readStoredWorkspaceRoot(): string | null {
   try {
@@ -71,7 +117,6 @@ function clearStoredWorkspaceRoot() {
 
 export function App() {
   const [settings, setSettings] = useState<UserSettings>(() => readUserSettings());
-  const [activeView, setActiveView] = useState<AppView>("editor");
   const [llmProviders, setLlmProviders] = useState<LlmProviderChoice[]>([]);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null);
@@ -350,118 +395,193 @@ export function App() {
     : undefined;
 
   return (
+    <AppContext.Provider
+      value={{
+        chatAppendRequest,
+        dirtyPaths,
+        editorRefreshKey,
+        fileTreeRefreshKey,
+        handleAppliedEdit,
+        handleDirtyStateChange,
+        handleFileOperation,
+        handleResetPaneWidths,
+        handleResizeStart,
+        handleSendEditorSelectionToChat,
+        isPaneResizeDragging,
+        layoutRef,
+        llmProviders,
+        paneWidths,
+        selectedPath,
+        setDirtyPaths,
+        setSelectedPath,
+        setSettings,
+        settings,
+        settingsError,
+        threePaneLayoutStyle,
+        workspaceRoot,
+      }}
+    >
+      <AppShell
+        workspaceRoot={workspaceRoot}
+        onTemplateApplied={() => {
+          setFileTreeRefreshKey((current) => current + 1);
+        }}
+        onWorkspaceSelected={(nextWorkspaceRoot) => {
+          setWorkspaceRoot(nextWorkspaceRoot);
+          writeStoredWorkspaceRoot(nextWorkspaceRoot);
+          setSelectedPath(null);
+          setDirtyPaths([]);
+          setEditorRefreshKey(0);
+          setFileTreeRefreshKey(0);
+        }}
+      />
+    </AppContext.Provider>
+  );
+}
+
+type AppShellProps = {
+  onTemplateApplied: () => void;
+  onWorkspaceSelected: (workspaceRoot: string) => void;
+  workspaceRoot: string | null;
+};
+
+function AppShell({ onTemplateApplied, onWorkspaceSelected, workspaceRoot }: AppShellProps) {
+  return (
     <main className="app-shell" aria-label="シンプルAIエージェント">
       <nav className="app-sidebar" aria-label="画面切り替え">
-        <button
-          type="button"
+        <Link
           className="app-sidebar-button"
-          aria-current={activeView === "editor" ? "page" : undefined}
           aria-label="エディット画面"
           title="エディット画面"
-          onClick={() => setActiveView("editor")}
+          to="/editor"
+          activeProps={{ "aria-current": "page" }}
         >
           <FiEdit3 aria-hidden="true" focusable="false" />
           <span>エディット画面</span>
-        </button>
-        <button
-          type="button"
+        </Link>
+        <Link
           className="app-sidebar-button"
-          aria-current={activeView === "settings" ? "page" : undefined}
           aria-label="設定ページ"
           title="設定ページ"
-          onClick={() => setActiveView("settings")}
+          to="/settings"
+          activeProps={{ "aria-current": "page" }}
         >
           <FiSliders aria-hidden="true" focusable="false" />
           <span>設定ページ</span>
-        </button>
+        </Link>
       </nav>
       <div className="app-main-area">
         <WorkspaceBar
           workspaceRoot={workspaceRoot}
-          onTemplateApplied={() => {
-            setFileTreeRefreshKey((current) => current + 1);
-          }}
-          onWorkspaceSelected={(nextWorkspaceRoot) => {
-            setWorkspaceRoot(nextWorkspaceRoot);
-            writeStoredWorkspaceRoot(nextWorkspaceRoot);
-            setSelectedPath(null);
-            setDirtyPaths([]);
-            setEditorRefreshKey(0);
-            setFileTreeRefreshKey(0);
-          }}
+          onTemplateApplied={onTemplateApplied}
+          onWorkspaceSelected={onWorkspaceSelected}
         />
         <div className="app-view-stack">
-          <section
-            ref={layoutRef}
-            className="three-pane-layout"
-            aria-label="エディターワークスペース"
-            hidden={activeView !== "editor"}
-            {...(threePaneLayoutStyle ? { style: threePaneLayoutStyle } : {})}
-          >
-            <div className="pane-resize-control" data-dragging={isPaneResizeDragging ? "true" : undefined}>
-              <div
-                aria-label="中央ペインとAIチャットの幅を調整"
-                aria-orientation="vertical"
-                className="pane-resize-handle"
-                role="separator"
-                onPointerDown={handleResizeStart}
-              />
-            </div>
-            <FileTreePane
-              dirtyPaths={dirtyPaths}
-              onFileOperation={handleFileOperation}
-              refreshKey={fileTreeRefreshKey}
-              showNoisyDirectories={settings.showNoisyDirectories}
-              workspaceRoot={workspaceRoot}
-              selectedPath={selectedPath}
-              onFileSelected={(path) => {
-                setSelectedPath(path);
-                setDirtyPaths([]);
-              }}
-            />
-            <EditorPane
-              wrapLines={settings.wrapEditorLines}
-              onActivePathChange={setSelectedPath}
-              onDirtyStateChange={handleDirtyStateChange}
-              onSendSelectionToChat={handleSendEditorSelectionToChat}
-              refreshKey={editorRefreshKey}
-              workspaceRoot={workspaceRoot}
-              selectedPath={selectedPath}
-            />
-            <ChatPane
-              appendedTextRequest={chatAppendRequest}
-              dirtyPaths={dirtyPaths}
-              llmProviders={llmProviders}
-              modelSelection={settings.modelSelection}
-              onAppliedEdit={handleAppliedEdit}
-              onModelSelectionChange={(modelSelection) => setSettings((current) => ({ ...current, modelSelection }))}
-              paneLayoutResetControl={
-                paneWidths ? (
-                  <button
-                    type="button"
-                    className="icon-action pane-layout-reset-button"
-                    aria-label="中央ペインとAIチャットの幅をリセット"
-                    title="中央ペインとAIチャットの幅をリセット"
-                    onClick={handleResetPaneWidths}
-                  >
-                    <FaUndo aria-hidden="true" focusable="false" />
-                  </button>
-                ) : null
-              }
-              workspaceRoot={workspaceRoot}
-            />
-          </section>
-          {activeView === "settings" ? (
-            <SettingsPage
-              errorMessage={settingsError}
-              isWorkspaceOpen={workspaceRoot !== null}
-              llmProviders={llmProviders}
-              onSettingsChange={setSettings}
-              settings={settings}
-            />
-          ) : null}
+          <Outlet />
         </div>
       </div>
     </main>
+  );
+}
+
+export function EditorRoutePage() {
+  const {
+    chatAppendRequest,
+    dirtyPaths,
+    editorRefreshKey,
+    fileTreeRefreshKey,
+    handleAppliedEdit,
+    handleDirtyStateChange,
+    handleFileOperation,
+    handleResetPaneWidths,
+    handleResizeStart,
+    handleSendEditorSelectionToChat,
+    isPaneResizeDragging,
+    layoutRef,
+    llmProviders,
+    paneWidths,
+    selectedPath,
+    setDirtyPaths,
+    setSelectedPath,
+    setSettings,
+    settings,
+    threePaneLayoutStyle,
+    workspaceRoot,
+  } = useAppContext();
+
+  return (
+    <section
+      ref={layoutRef}
+      className="three-pane-layout"
+      aria-label="エディターワークスペース"
+      {...(threePaneLayoutStyle ? { style: threePaneLayoutStyle } : {})}
+    >
+      <div className="pane-resize-control" data-dragging={isPaneResizeDragging ? "true" : undefined}>
+        <div
+          aria-label="中央ペインとAIチャットの幅を調整"
+          aria-orientation="vertical"
+          className="pane-resize-handle"
+          role="separator"
+          onPointerDown={handleResizeStart}
+        />
+      </div>
+      <FileTreePane
+        dirtyPaths={dirtyPaths}
+        onFileOperation={handleFileOperation}
+        refreshKey={fileTreeRefreshKey}
+        showNoisyDirectories={settings.showNoisyDirectories}
+        workspaceRoot={workspaceRoot}
+        selectedPath={selectedPath}
+        onFileSelected={(path) => {
+          setSelectedPath(path);
+          setDirtyPaths([]);
+        }}
+      />
+      <EditorPane
+        wrapLines={settings.wrapEditorLines}
+        onActivePathChange={setSelectedPath}
+        onDirtyStateChange={handleDirtyStateChange}
+        onSendSelectionToChat={handleSendEditorSelectionToChat}
+        refreshKey={editorRefreshKey}
+        workspaceRoot={workspaceRoot}
+        selectedPath={selectedPath}
+      />
+      <ChatPane
+        appendedTextRequest={chatAppendRequest}
+        dirtyPaths={dirtyPaths}
+        llmProviders={llmProviders}
+        modelSelection={settings.modelSelection}
+        onAppliedEdit={handleAppliedEdit}
+        onModelSelectionChange={(modelSelection) => setSettings((current) => ({ ...current, modelSelection }))}
+        paneLayoutResetControl={
+          paneWidths ? (
+            <button
+              type="button"
+              className="icon-action pane-layout-reset-button"
+              aria-label="中央ペインとAIチャットの幅をリセット"
+              title="中央ペインとAIチャットの幅をリセット"
+              onClick={handleResetPaneWidths}
+            >
+              <FaUndo aria-hidden="true" focusable="false" />
+            </button>
+          ) : null
+        }
+        workspaceRoot={workspaceRoot}
+      />
+    </section>
+  );
+}
+
+export function SettingsRoutePage() {
+  const { llmProviders, setSettings, settings, settingsError, workspaceRoot } = useAppContext();
+
+  return (
+    <SettingsPage
+      errorMessage={settingsError}
+      isWorkspaceOpen={workspaceRoot !== null}
+      llmProviders={llmProviders}
+      onSettingsChange={setSettings}
+      settings={settings}
+    />
   );
 }

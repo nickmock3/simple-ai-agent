@@ -60,6 +60,7 @@ button {
   background: transparent;
   color: #cbd5e1;
   padding: 0;
+  text-decoration: none;
 }
 
 .app-sidebar-button:hover,

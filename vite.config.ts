@@ -1,4 +1,5 @@
 import react from "@vitejs/plugin-react";
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import type { IncomingMessage } from "node:http";
 import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
@@ -41,6 +42,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
+      tanstackStart(),
       react(),
       {
         name: "workspace-api",

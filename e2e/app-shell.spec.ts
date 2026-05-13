@@ -1,8 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function gotoEditor(page: Page) {
+  await page.goto("/editor");
+  await expect(page.getByRole("region", { name: "エディターワークスペース" })).toBeVisible();
+  await page.waitForFunction(() => window.__SIMPLE_AI_AGENT_HYDRATED__ === true);
+}
 
 test("opens the app shell", async ({ page }) => {
   await page.goto("/");
 
+  await expect(page).toHaveURL(/\/editor$/);
   await expect(page.getByRole("main", { name: "シンプルAIエージェント" })).toBeVisible();
   await expect(page.getByRole("button", { name: "ワークスペースを開く" })).toBeVisible();
   await expect(page.getByRole("complementary", { name: "ファイルツリー" })).toBeVisible();
@@ -10,9 +17,40 @@ test("opens the app shell", async ({ page }) => {
   await expect(page.getByRole("complementary", { name: "AIチャット" })).toBeVisible();
 });
 
+test("routes between editor and settings as full pages", async ({ page }) => {
+  await page.goto("/editor");
+
+  await expect(page.getByRole("link", { name: "エディット画面" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByRole("region", { name: "エディターワークスペース" })).toBeVisible();
+
+  await page.getByRole("link", { name: "設定ページ" }).click();
+
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole("link", { name: "設定ページ" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByRole("region", { name: "設定" })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "ファイルツリー" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "テキストエディター" })).toHaveCount(0);
+  await expect(page.getByRole("complementary", { name: "AIチャット" })).toHaveCount(0);
+
+  await page.getByRole("link", { name: "エディット画面" }).click();
+
+  await expect(page).toHaveURL(/\/editor$/);
+  await expect(page.getByRole("link", { name: "エディット画面" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByRole("region", { name: "エディターワークスペース" })).toBeVisible();
+});
+
 test("uses a light IDE chrome with a dark editor surface", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
+  await gotoEditor(page);
 
   const visualShell = await page.evaluate(() => {
     const styleOf = (selector: string) => {
@@ -54,7 +92,7 @@ test("uses a narrower file tree by default and keeps the editor wider", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
+  await gotoEditor(page);
 
   const paneMetrics = await page.evaluate(() => {
     const readWidth = (selector: string) => {
@@ -83,7 +121,7 @@ test("removes duplicate chat model chrome and assistant message border", async (
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
+  await gotoEditor(page);
 
   await expect(page.getByLabel("チャットLLMモデル")).toBeVisible();
   await expect(page.getByText("チャットLLMモデル")).toHaveCount(0);
@@ -106,7 +144,7 @@ test("removes duplicate chat model chrome and assistant message border", async (
 
 test("keeps header actions readable at a narrow width", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
-  await page.goto("/");
+  await gotoEditor(page);
 
   const headerLayout = await page.evaluate(() => {
     const header = document.querySelector(".workspace-bar");
@@ -154,16 +192,28 @@ test("keeps pane resize reset control out of the divider and fills the right edg
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
+  await gotoEditor(page);
 
   const divider = page.getByRole("separator", { name: "中央ペインとAIチャットの幅を調整" });
   const dividerBox = await divider.boundingBox();
   expect(dividerBox).not.toBeNull();
 
-  await page.mouse.move(dividerBox!.x + dividerBox!.width / 2, dividerBox!.y + 80);
-  await page.mouse.down();
-  await page.mouse.move(dividerBox!.x - 120, dividerBox!.y + 80);
-  await page.mouse.up();
+  const startX = dividerBox!.x + dividerBox!.width / 2;
+  await divider.dispatchEvent("pointerdown", {
+    button: 0,
+    clientX: startX,
+    pointerId: 1,
+    pointerType: "mouse",
+  });
+  await page.dispatchEvent("body", "pointermove", {
+    clientX: startX - 120,
+    pointerId: 1,
+    pointerType: "mouse",
+  });
+  await page.dispatchEvent("body", "pointerup", {
+    pointerId: 1,
+    pointerType: "mouse",
+  });
 
   const resetButton = page.getByRole("button", { name: "中央ペインとAIチャットの幅をリセット" });
   await expect(resetButton).toBeVisible();
@@ -222,7 +272,7 @@ test("keeps file tree, editor, and chat scrolling independent inside the viewpor
   ).join("\n");
 
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.route("**/api/workspace/select", async (route) => {
+  await page.route("**/api/workspace/select**", async (route) => {
     await route.fulfill({
       contentType: "application/json",
       json: { workspaceRoot },
@@ -299,8 +349,9 @@ test("keeps file tree, editor, and chat scrolling independent inside the viewpor
     });
   });
 
-  await page.goto("/");
+  await gotoEditor(page);
   await page.getByRole("button", { name: "ワークスペースを開く" }).click();
+  await expect(page.getByText(workspaceRoot)).toBeVisible();
   await page.getByRole("treeitem", { name: "file-001.ts" }).click();
 
   const scrollMetrics = await page.evaluate(() => {
