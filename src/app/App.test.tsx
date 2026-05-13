@@ -153,6 +153,49 @@ function providerResponse() {
   );
 }
 
+function secretResponse() {
+  return new Response(
+    JSON.stringify({
+      providers: [
+        {
+          canDelete: false,
+          canUpdate: true,
+          isConfigured: false,
+          providerId: "deepseek",
+          source: "missing",
+        },
+        {
+          canDelete: true,
+          canUpdate: true,
+          isConfigured: true,
+          maskedSuffix: "cret",
+          providerId: "gemini",
+          source: "system",
+        },
+        {
+          canDelete: false,
+          canUpdate: false,
+          isConfigured: true,
+          maskedSuffix: "cret",
+          providerId: "openai",
+          source: "env",
+        },
+      ],
+    }),
+    { headers: { "Content-Type": "application/json" }, status: 200 },
+  );
+}
+
+function llmSettingsFetchResponse(input: string | URL | Request) {
+  const url = String(input);
+
+  if (url === "/api/llm/secrets") {
+    return secretResponse();
+  }
+
+  return providerResponse();
+}
+
 async function renderApp(initialPath = "/editor") {
   const router = getRouter({
     history: createMemoryHistory({ initialEntries: [initialPath] }),
@@ -186,7 +229,7 @@ describe("App", () => {
   });
 
   it("saves a selected workspace root to localStorage", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(providerResponse());
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => llmSettingsFetchResponse(input));
     await renderApp("/editor");
 
     fireEvent.click(screen.getByRole("button", { name: "ワークスペースを開く" }));
@@ -239,7 +282,7 @@ describe("App", () => {
   });
 
   it("refreshes the file tree after an AI create proposal is applied", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(providerResponse());
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => llmSettingsFetchResponse(input));
     await renderApp("/editor");
 
     fireEvent.click(screen.getByRole("button", { name: "ワークスペースを開く" }));
@@ -260,7 +303,7 @@ describe("App", () => {
   });
 
   it("switches to the settings page from the app sidebar, persists UI settings, and shares model selection with chat", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(providerResponse());
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => llmSettingsFetchResponse(input));
     await renderApp("/editor");
 
     expect(screen.getByRole("navigation", { name: "画面切り替え" })).toBeInTheDocument();
@@ -312,6 +355,88 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("link", { name: "設定ページ" }));
     expect(settingsPage).not.toBeInTheDocument();
     expect(await screen.findByLabelText("LLMモデル")).toHaveValue("deepseek:deepseek-v4-pro");
+  });
+
+  it("manages LLM API keys without persisting or redisplaying key bodies", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+
+      if (url === "/api/llm/providers") {
+        return providerResponse();
+      }
+
+      if (url === "/api/llm/secrets" && (!init?.method || init.method === "GET")) {
+        return secretResponse();
+      }
+
+      if (url === "/api/llm/secrets/deepseek" && init?.method === "PUT") {
+        expect(init.body).toBe(JSON.stringify({ apiKey: "deepseek-new-secret" }));
+        return new Response(
+          JSON.stringify({
+            provider: {
+              canDelete: true,
+              canUpdate: true,
+              isConfigured: true,
+              maskedSuffix: "cret",
+              providerId: "deepseek",
+              source: "system",
+            },
+          }),
+          { headers: { "Content-Type": "application/json" }, status: 200 },
+        );
+      }
+
+      if (url === "/api/llm/secrets/gemini" && init?.method === "DELETE") {
+        return new Response(
+          JSON.stringify({
+            provider: {
+              canDelete: false,
+              canUpdate: true,
+              isConfigured: false,
+              providerId: "gemini",
+              source: "missing",
+            },
+          }),
+          { headers: { "Content-Type": "application/json" }, status: 200 },
+        );
+      }
+
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+
+    await renderApp("/editor");
+    fireEvent.click(screen.getByRole("button", { name: "ワークスペースを開く" }));
+    fireEvent.click(screen.getByRole("link", { name: "設定ページ" }));
+
+    const deepseekInput = await screen.findByLabelText("DeepSeek APIキー");
+    expect(screen.getByText("DeepSeek: 未設定")).toBeInTheDocument();
+    expect(await screen.findByText("Gemini: アプリに保存済み (末尾 cret)")).toBeInTheDocument();
+    expect(screen.getByText("OpenAI: 環境変数で設定済み (末尾 cret)")).toBeInTheDocument();
+    expect(screen.getByLabelText("OpenAI APIキー")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "OpenAI APIキーを保存" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "OpenAI APIキーを削除" })).toBeDisabled();
+    expect(screen.getByText("環境変数が優先されるため、アプリから変更できません。")).toBeInTheDocument();
+
+    fireEvent.change(deepseekInput, { target: { value: "deepseek-new-secret" } });
+    fireEvent.click(screen.getByRole("button", { name: "DeepSeek APIキーを保存" }));
+
+    await waitFor(() => {
+      expect(deepseekInput).toHaveValue("");
+    });
+    expect(screen.queryByDisplayValue("deepseek-new-secret")).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("deepseek-new-secret");
+    expect(JSON.stringify(localStorage)).not.toContain("deepseek-new-secret");
+
+    fireEvent.click(screen.getByRole("button", { name: "Gemini APIキーを削除" }));
+    await waitFor(() => {
+      expect(fetchSpy.mock.calls.filter(([input]) => input === "/api/llm/providers")).toHaveLength(3);
+    });
+    expect(fetchSpy).toHaveBeenCalledWith("/api/llm/secrets/deepseek", {
+      body: JSON.stringify({ apiKey: "deepseek-new-secret" }),
+      headers: { "Content-Type": "application/json" },
+      method: "PUT",
+    });
+    expect(fetchSpy).toHaveBeenCalledWith("/api/llm/secrets/gemini", { method: "DELETE" });
   });
 
   it("renders /settings as a normal routed page without the editor panes", async () => {

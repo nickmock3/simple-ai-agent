@@ -843,6 +843,113 @@ button {
   font-size: 0.82rem;
 }
 
+.settings-help {
+  margin: 0;
+  color: #5f6b7a;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.llm-secret-list {
+  display: grid;
+  gap: 10px;
+}
+
+.llm-secret-item {
+  display: grid;
+  gap: 8px;
+  border: 1px solid #e1e6ee;
+  border-radius: 8px;
+  background: #fbfcfe;
+  padding: 12px;
+}
+
+.llm-secret-heading,
+.llm-secret-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.llm-secret-heading {
+  color: #273244;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.llm-secret-heading span:last-child {
+  color: #5f6b7a;
+  font-weight: 500;
+}
+
+.llm-secret-actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.settings-provider-list {
+  display: grid;
+  gap: 10px;
+}
+
+.settings-provider-card {
+  display: grid;
+  gap: 8px;
+  border: 1px solid #e1e6ee;
+  border-radius: 8px;
+  background: #fbfcfe;
+  padding: 12px;
+}
+
+.settings-provider-card h4,
+.settings-provider-card p {
+  margin: 0;
+}
+
+.settings-provider-card h4 {
+  color: #273244;
+  font-size: 0.86rem;
+}
+
+.settings-provider-card p {
+  color: #5f6b7a;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.settings-provider-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.settings-provider-header p {
+  font-weight: 600;
+}
+
+.settings-provider-card form {
+  display: grid;
+  gap: 8px;
+}
+
+.settings-provider-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-provider-actions button {
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #263244;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
 .settings-check {
   display: flex;
   align-items: center;
@@ -1508,7 +1615,9 @@ button {
 .filter-field input:disabled,
 .icon-action:disabled,
 .chat-model-selector select:disabled,
-.settings-field select:disabled {
+.settings-field input:disabled,
+.settings-field select:disabled,
+.settings-provider-actions button:disabled {
   opacity: 0.58;
 }
 

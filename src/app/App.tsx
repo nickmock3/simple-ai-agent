@@ -19,10 +19,12 @@ import { EditorPane } from "../features/editor/EditorPane";
 import { FileTreePane } from "../features/file-tree/FileTreePane";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import {
+  llmSecretListResponseSchema,
   llmProviderListResponseSchema,
   normalizeUserSettings,
   readUserSettings,
   writeUserSettings,
+  type LlmSecretStatus,
   type LlmProviderChoice,
   type UserSettings,
 } from "../features/settings/settingsStorage";
@@ -67,6 +69,12 @@ type AppContextValue = {
   isPaneResizeDragging: boolean;
   layoutRef: MutableRefObject<HTMLElement | null>;
   llmProviders: LlmProviderChoice[];
+  llmSecretErrors: Record<string, string>;
+  llmSecrets: LlmSecretStatus[];
+  refreshLlmSecrets: () => Promise<void>;
+  refreshLlmSettings: () => Promise<void>;
+  handleDeleteLlmSecret: (providerId: string) => Promise<void>;
+  handleSaveLlmSecret: (providerId: string, apiKey: string) => Promise<void>;
   paneWidths: ResizedPaneWidths | null;
   selectedPath: string | null;
   setSelectedPath: (path: string | null) => void;
@@ -118,6 +126,8 @@ function clearStoredWorkspaceRoot() {
 export function App() {
   const [settings, setSettings] = useState<UserSettings>(() => readUserSettings());
   const [llmProviders, setLlmProviders] = useState<LlmProviderChoice[]>([]);
+  const [llmSecrets, setLlmSecrets] = useState<LlmSecretStatus[]>([]);
+  const [llmSecretErrors, setLlmSecretErrors] = useState<Record<string, string>>({});
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
@@ -135,9 +145,32 @@ export function App() {
     writeUserSettings(settings);
   }, [settings]);
 
+  const refreshLlmProviders = useCallback(async () => {
+    const response = await fetch("/api/llm/providers");
+    if (!response.ok) {
+      throw new Error("LLMモデル一覧の読み込みに失敗しました。");
+    }
+    const providers = llmProviderListResponseSchema.parse(await response.json()).providers;
+    setLlmProviders(providers);
+    setSettings((current) => normalizeUserSettings(current, providers));
+  }, []);
+
+  const refreshLlmSecrets = useCallback(async () => {
+    const response = await fetch("/api/llm/secrets");
+    if (!response.ok) {
+      throw new Error("LLM APIキー設定状態の読み込みに失敗しました。");
+    }
+    setLlmSecrets(llmSecretListResponseSchema.parse(await response.json()).providers);
+  }, []);
+
+  const refreshLlmSettings = useCallback(async () => {
+    await Promise.all([refreshLlmProviders(), refreshLlmSecrets()]);
+  }, [refreshLlmProviders, refreshLlmSecrets]);
+
   useEffect(() => {
     let cancelled = false;
     setLlmProviders([]);
+    setLlmSecrets([]);
     setSettingsError(null);
 
     if (!workspaceRoot) {
@@ -145,30 +178,60 @@ export function App() {
       return;
     }
 
-    fetch("/api/llm/providers")
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error("LLMモデル一覧の読み込みに失敗しました。");
-        }
-        return llmProviderListResponseSchema.parse(await response.json()).providers;
-      })
-      .then((providers) => {
+    refreshLlmProviders()
+      .then(() => {
         if (cancelled) {
           return;
         }
-        setLlmProviders(providers);
-        setSettings((current) => normalizeUserSettings(current, providers));
       })
       .catch((error: unknown) => {
         if (!cancelled) {
-          setSettingsError(error instanceof Error ? error.message : "LLMモデル一覧の読み込みに失敗しました。");
+          setSettingsError(error instanceof Error ? error.message : "LLM設定の読み込みに失敗しました。");
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [workspaceRoot]);
+  }, [refreshLlmProviders, workspaceRoot]);
+
+  const handleSaveLlmSecret = useCallback(
+    async (providerId: string, apiKey: string) => {
+      setLlmSecretErrors((current) => ({ ...current, [providerId]: "" }));
+      const response = await fetch(`/api/llm/secrets/${providerId}`, {
+        body: JSON.stringify({ apiKey }),
+        headers: { "Content-Type": "application/json" },
+        method: "PUT",
+      });
+
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { message?: string } | null;
+        const message = body?.message ?? "LLM APIキーの保存に失敗しました。";
+        setLlmSecretErrors((current) => ({ ...current, [providerId]: message }));
+        throw new Error(message);
+      }
+
+      await refreshLlmSettings();
+    },
+    [refreshLlmSettings],
+  );
+
+  const handleDeleteLlmSecret = useCallback(
+    async (providerId: string) => {
+      setLlmSecretErrors((current) => ({ ...current, [providerId]: "" }));
+      const response = await fetch(`/api/llm/secrets/${providerId}`, { method: "DELETE" });
+
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { message?: string } | null;
+        const message = body?.message ?? "LLM APIキーの削除に失敗しました。";
+        setLlmSecretErrors((current) => ({ ...current, [providerId]: message }));
+        throw new Error(message);
+      }
+
+      await refreshLlmSettings();
+    },
+    [refreshLlmSettings],
+  );
 
   useEffect(() => {
     if (!settings.restoreLastWorkspace) {
@@ -410,7 +473,13 @@ export function App() {
         isPaneResizeDragging,
         layoutRef,
         llmProviders,
+        llmSecretErrors,
+        llmSecrets,
+        refreshLlmSecrets,
         paneWidths,
+        refreshLlmSettings,
+        handleDeleteLlmSecret,
+        handleSaveLlmSecret,
         selectedPath,
         setDirtyPaths,
         setSelectedPath,
@@ -574,13 +643,39 @@ export function EditorRoutePage() {
 }
 
 export function SettingsRoutePage() {
-  const { llmProviders, setSettings, settings, settingsError, workspaceRoot } = useAppContext();
+  const {
+    handleDeleteLlmSecret,
+    handleSaveLlmSecret,
+    llmProviders,
+    llmSecretErrors,
+    llmSecrets,
+    refreshLlmSecrets,
+    setSettings,
+    settings,
+    settingsError,
+    workspaceRoot,
+  } = useAppContext();
+
+  useEffect(() => {
+    if (workspaceRoot === null) {
+      return;
+    }
+
+    refreshLlmSecrets().catch((error: unknown) => {
+      // Secret status is secondary to the settings page; provider/model settings remain usable.
+      console.error(error);
+    });
+  }, [refreshLlmSecrets, workspaceRoot]);
 
   return (
     <SettingsPage
       errorMessage={settingsError}
       isWorkspaceOpen={workspaceRoot !== null}
       llmProviders={llmProviders}
+      llmSecretErrors={llmSecretErrors}
+      llmSecrets={llmSecrets}
+      onDeleteLlmSecret={handleDeleteLlmSecret}
+      onSaveLlmSecret={handleSaveLlmSecret}
       onSettingsChange={setSettings}
       settings={settings}
     />

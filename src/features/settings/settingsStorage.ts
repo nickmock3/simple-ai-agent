@@ -7,6 +7,28 @@ export type SelectedModel = {
   providerId: string;
 };
 
+export const llmSecretProviderIds = ["deepseek", "gemini", "openai"] as const;
+
+export type LlmSecretProviderId = (typeof llmSecretProviderIds)[number];
+
+export type LlmSecretStatus = {
+  canDelete: boolean;
+  canUpdate: boolean;
+  isConfigured: boolean;
+  maskedSuffix?: string;
+  providerId: LlmSecretProviderId;
+  source: "env" | "missing" | "system";
+};
+
+export const llmSecretStatusSchema = z.object({
+  canDelete: z.boolean(),
+  canUpdate: z.boolean(),
+  isConfigured: z.boolean(),
+  maskedSuffix: z.string().optional(),
+  providerId: z.enum(llmSecretProviderIds),
+  source: z.enum(["env", "missing", "system"]),
+});
+
 export type UserSettings = {
   modelSelection: SelectedModel | null;
   restoreLastWorkspace: boolean;
@@ -64,6 +86,12 @@ export const llmProviderListResponseSchema = z.object({
     }),
   ),
 });
+
+export const llmSecretStatusesResponseSchema = z.object({
+  providers: z.array(llmSecretStatusSchema),
+});
+
+export const llmSecretListResponseSchema = llmSecretStatusesResponseSchema;
 
 export function modelSelectionValue(modelSelection: SelectedModel | null) {
   return modelSelection ? `${modelSelection.providerId}:${modelSelection.modelId}` : "";
