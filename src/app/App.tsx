@@ -11,13 +11,14 @@ import {
   type SetStateAction,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { FiEdit3, FiSettings } from "react-icons/fi";
+import { FiEdit3, FiFolder, FiSettings } from "react-icons/fi";
 import { FaUndo } from "react-icons/fa";
-import { Link, Outlet } from "@tanstack/react-router";
+import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import { ChatPane, type AppliedEditProposal } from "../features/ai-chat/ChatPane";
 import { EditorPane } from "../features/editor/EditorPane";
 import { FileTreePane } from "../features/file-tree/FileTreePane";
 import { SettingsPage } from "../features/settings/SettingsPage";
+import { TemplatesPage } from "../features/workspace/TemplatesPage";
 import {
   llmSecretListResponseSchema,
   llmProviderListResponseSchema,
@@ -515,6 +516,8 @@ type AppShellProps = {
 };
 
 function AppShell({ onTemplateApplied, onWorkspaceSelected, workspaceRoot }: AppShellProps) {
+  const location = useLocation();
+
   return (
     <main className="app-shell" aria-label="シンプルAIエージェント">
       <nav className="app-sidebar" aria-label="画面切り替え">
@@ -527,6 +530,16 @@ function AppShell({ onTemplateApplied, onWorkspaceSelected, workspaceRoot }: App
         >
           <FiEdit3 aria-hidden="true" focusable="false" />
           <span>エディット画面</span>
+        </Link>
+        <Link
+          className="app-sidebar-button"
+          aria-label="テンプレート管理"
+          title="テンプレート管理"
+          to="/templates"
+          activeProps={{ "aria-current": "page" }}
+        >
+          <FiFolder aria-hidden="true" focusable="false" />
+          <span>テンプレート管理</span>
         </Link>
         <Link
           className="app-sidebar-button"
@@ -547,7 +560,7 @@ function AppShell({ onTemplateApplied, onWorkspaceSelected, workspaceRoot }: App
           onWorkspaceSelected={onWorkspaceSelected}
         />
         <div className="app-view-stack">
-          <Outlet />
+          {location.pathname === "/templates" ? <TemplatesPage /> : <Outlet />}
         </div>
       </div>
     </main>
