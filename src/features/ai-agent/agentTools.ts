@@ -15,23 +15,18 @@ import {
   type PlanItem,
 } from "../ai-chat/conversationSchemas";
 import {
-  globWorkspace,
   globToolInputSchema,
   grepToolInputSchema,
-  grepWorkspace,
   readToolInputSchema,
   readWorkspaceFile,
   searchToolInputSchema,
-  searchWorkspace,
-  type GlobToolInput,
-  type GlobToolOutput,
-  type GrepToolInput,
-  type GrepToolOutput,
   type ReadToolInput,
   type ReadToolOutput,
-  type SearchToolInput,
-  type SearchToolOutput,
 } from "../ai-tools/ripgrepTools";
+import {
+  localWorkspaceSearchStore,
+  type WorkspaceSearchStore,
+} from "../workspace/workspaceSearchStore";
 
 export const editToolInputSchema = z.object({
   path: z.string().min(1),
@@ -77,10 +72,8 @@ export type AgentToolServices = {
   createDirectoryProposal?: (input: CreateDirectoryProposalInput) => Promise<EditProposal> | EditProposal;
   createEditProposal?: (input: CreateEditProposalInput) => Promise<EditProposal> | EditProposal;
   createFileProposal?: (input: CreateFileProposalInput) => Promise<EditProposal> | EditProposal;
-  globWorkspace?: (input: GlobToolInput) => Promise<GlobToolOutput>;
-  grepWorkspace?: (input: GrepToolInput) => Promise<GrepToolOutput>;
   readWorkspaceFile?: (input: ReadToolInput) => Promise<ReadToolOutput>;
-  searchWorkspace?: (input: SearchToolInput) => Promise<SearchToolOutput>;
+  workspaceSearchStore?: WorkspaceSearchStore;
   spawnSubAgent?: (
     input: SpawnSubAgentToolInput,
   ) => Promise<SpawnSubAgentToolOutput> | SpawnSubAgentToolOutput;
@@ -136,10 +129,8 @@ function resolveAgentToolServices(options: AgentToolServices): ResolvedAgentTool
     createDirectoryProposal: options.createDirectoryProposal ?? createDirectoryProposalForWorkspace,
     createEditProposal: options.createEditProposal ?? createEditProposalForWorkspace,
     createFileProposal: options.createFileProposal ?? createFileProposalForWorkspace,
-    globWorkspace: options.globWorkspace ?? globWorkspace,
-    grepWorkspace: options.grepWorkspace ?? grepWorkspace,
     readWorkspaceFile: options.readWorkspaceFile ?? readWorkspaceFile,
-    searchWorkspace: options.searchWorkspace ?? searchWorkspace,
+    workspaceSearchStore: options.workspaceSearchStore ?? localWorkspaceSearchStore,
     spawnSubAgent: options.spawnSubAgent,
   };
 }
@@ -148,6 +139,16 @@ export function createCoreAgentTools(options: {
   services: ResolvedAgentToolServices;
   workspaceRoot: string;
 }): ToolSet {
+  let workspaceSearchContext: ReturnType<WorkspaceSearchStore["createContext"]> | undefined;
+  const getWorkspaceSearchContext = (): ReturnType<WorkspaceSearchStore["createContext"]> => {
+    if (!workspaceSearchContext) {
+      workspaceSearchContext = options.services.workspaceSearchStore.createContext(
+        options.workspaceRoot,
+      );
+    }
+    return workspaceSearchContext!;
+  };
+
   return {
     Read: tool({
       description: "Read a text file from the active local workspace.",
@@ -156,22 +157,22 @@ export function createCoreAgentTools(options: {
         options.services.readWorkspaceFile({ ...input, workspaceRoot: options.workspaceRoot }),
     }),
     Glob: tool({
-      description: "Find workspace files by glob pattern using local ripgrep-backed services.",
+      description: "Find workspace files by glob pattern.",
       inputSchema: globToolInputSchema.omit({ workspaceRoot: true }),
-      execute: (input) =>
-        options.services.globWorkspace({ ...input, workspaceRoot: options.workspaceRoot }),
+      execute: async (input) =>
+        options.services.workspaceSearchStore.glob(await getWorkspaceSearchContext(), input),
     }),
     Grep: tool({
-      description: "Search exact text in workspace files using local ripgrep-backed services.",
+      description: "Search exact text in workspace files.",
       inputSchema: grepToolInputSchema.omit({ workspaceRoot: true }),
-      execute: (input) =>
-        options.services.grepWorkspace({ ...input, workspaceRoot: options.workspaceRoot }),
+      execute: async (input) =>
+        options.services.workspaceSearchStore.grep(await getWorkspaceSearchContext(), input),
     }),
     Search: tool({
       description: "Search the local workspace for files and snippets relevant to a natural-language query.",
       inputSchema: searchToolInputSchema.omit({ workspaceRoot: true }),
-      execute: (input) =>
-        options.services.searchWorkspace({ ...input, workspaceRoot: options.workspaceRoot }),
+      execute: async (input) =>
+        options.services.workspaceSearchStore.search(await getWorkspaceSearchContext(), input),
     }),
     Edit: tool({
       description:

@@ -92,9 +92,17 @@ describe("AI SDK agent tools", () => {
 
   it("delegates tool execution to local services with the active workspace root", async () => {
     const readWorkspaceFile = vi.fn().mockResolvedValue({ content: "hello", path: "a.txt" });
-    const globWorkspace = vi.fn();
-    const grepWorkspace = vi.fn();
-    const searchWorkspace = vi.fn();
+    const workspaceSearchStore = {
+      createContext: vi.fn().mockResolvedValue({ workspaceRoot: "/tmp/workspace" }),
+      glob: vi.fn().mockResolvedValue({ limit: 10, matches: ["a.txt"], truncated: false }),
+      grep: vi.fn().mockResolvedValue({ limit: 10, matches: [], truncated: false }),
+      search: vi.fn().mockResolvedValue({
+        limit: 10,
+        queryTerms: ["hello"],
+        results: [],
+        truncated: false,
+      }),
+    };
     const createEditProposal = vi.fn();
     const createDirectoryProposal = vi.fn();
     const createFileProposal = vi.fn();
@@ -108,11 +116,9 @@ describe("AI SDK agent tools", () => {
       createDirectoryProposal,
       createEditProposal,
       createFileProposal,
-      globWorkspace,
-      grepWorkspace,
       readWorkspaceFile,
-      searchWorkspace,
       spawnSubAgent,
+      workspaceSearchStore,
       workspaceRoot: "/tmp/workspace",
     });
 
@@ -124,6 +130,23 @@ describe("AI SDK agent tools", () => {
       path: "a.txt",
       workspaceRoot: "/tmp/workspace",
     });
+
+    await tools.Glob.execute?.({ pattern: "*.txt" }, {} as never);
+    await tools.Grep.execute?.({ query: "hello" }, {} as never);
+    await tools.Search.execute?.({ query: "hello world" }, {} as never);
+    expect(workspaceSearchStore.createContext).toHaveBeenCalledWith("/tmp/workspace");
+    expect(workspaceSearchStore.glob).toHaveBeenCalledWith(
+      { workspaceRoot: "/tmp/workspace" },
+      { pattern: "*.txt" },
+    );
+    expect(workspaceSearchStore.grep).toHaveBeenCalledWith(
+      { workspaceRoot: "/tmp/workspace" },
+      { query: "hello" },
+    );
+    expect(workspaceSearchStore.search).toHaveBeenCalledWith(
+      { workspaceRoot: "/tmp/workspace" },
+      { query: "hello world" },
+    );
 
     await tools.Create.execute?.({ content: "new", path: "new.txt" }, {} as never);
     expect(createFileProposal).toHaveBeenCalledWith({
