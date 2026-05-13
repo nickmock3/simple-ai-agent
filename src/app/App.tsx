@@ -25,7 +25,7 @@ import { workspaceSelectSuccessSchema } from "../features/workspace/workspaceSch
 const LAST_WORKSPACE_ROOT_KEY = "simple-ai-agent:last-workspace-root";
 const DEFAULT_CENTER_PANE_WIDTH = 720;
 const DEFAULT_RIGHT_PANE_WIDTH = 340;
-const MIN_LEFT_PANE_WIDTH = 220;
+const MIN_LEFT_PANE_WIDTH = 250;
 const MIN_CENTER_PANE_WIDTH = 560;
 const MIN_RIGHT_PANE_WIDTH = 300;
 const GRID_GAP_WIDTH = 1;

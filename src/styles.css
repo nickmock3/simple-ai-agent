@@ -193,7 +193,7 @@ button {
 .three-pane-layout {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(220px, 0.62fr) minmax(560px, 2.4fr) 1px minmax(300px, 1fr);
+  grid-template-columns: minmax(250px, 0.72fr) minmax(560px, 2.3fr) 1px minmax(300px, 1fr);
   min-height: 0;
   background: #e2e7ee;
 }
