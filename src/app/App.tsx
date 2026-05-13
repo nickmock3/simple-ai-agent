@@ -11,7 +11,7 @@ import {
   type SetStateAction,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { FiEdit3, FiSliders } from "react-icons/fi";
+import { FiEdit3, FiSettings } from "react-icons/fi";
 import { FaUndo } from "react-icons/fa";
 import { Link, Outlet } from "@tanstack/react-router";
 import { ChatPane, type AppliedEditProposal } from "../features/ai-chat/ChatPane";
@@ -462,11 +462,12 @@ function AppShell({ onTemplateApplied, onWorkspaceSelected, workspaceRoot }: App
         <Link
           className="app-sidebar-button"
           aria-label="設定ページ"
+          data-sidebar-placement="bottom"
           title="設定ページ"
           to="/settings"
           activeProps={{ "aria-current": "page" }}
         >
-          <FiSliders aria-hidden="true" focusable="false" />
+          <FiSettings aria-hidden="true" data-icon="settings-gear" focusable="false" />
           <span>設定ページ</span>
         </Link>
       </nav>

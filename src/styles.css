@@ -76,6 +76,10 @@ button {
   color: #111827;
 }
 
+.app-sidebar-button[data-sidebar-placement="bottom"] {
+  margin-top: auto;
+}
+
 .app-sidebar-button svg {
   width: 1rem;
   height: 1rem;

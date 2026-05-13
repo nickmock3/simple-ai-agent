@@ -266,6 +266,13 @@ describe("App", () => {
     expect(screen.getByRole("navigation", { name: "画面切り替え" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "エディット画面" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "設定ページ" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: "設定ページ" })).toHaveAttribute(
+      "data-sidebar-placement",
+      "bottom",
+    );
+    expect(
+      screen.getByRole("link", { name: "設定ページ" }).querySelector("[data-icon='settings-gear']"),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "設定を開く" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "ワークスペースを開く" }));
