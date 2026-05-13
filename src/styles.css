@@ -593,8 +593,8 @@ button {
 .editor-tabs {
   display: flex;
   align-items: end;
-  gap: 4px;
-  min-height: 51px;
+  gap: 3px;
+  min-height: 36px;
   overflow-x: auto;
   border-bottom: 1px solid #e2e7ee;
 }
@@ -609,17 +609,17 @@ button {
 .editor-tab {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-width: 188px;
-  max-width: 260px;
-  height: 43px;
-  padding: 0 14px;
+  gap: 6px;
+  min-width: 128px;
+  max-width: 220px;
+  height: 32px;
+  padding: 0 8px;
   border: 1px solid #d8dee8;
   border-bottom-color: #e2e7ee;
   border-radius: 6px 6px 0 0;
   background: #f8fafc;
   color: #526074;
-  font-size: 0.9rem;
+  font-size: 0.82rem;
 }
 
 .editor-tab[aria-selected="true"],
@@ -630,6 +630,8 @@ button {
 }
 
 .editor-tab strong {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -639,21 +641,22 @@ button {
   flex: 0 0 auto;
   margin-left: auto;
   color: #8a5a00;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 760;
 }
 
 .tab-close-button {
   display: inline-grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  margin: 0 6px 9px -34px;
+  width: 20px;
+  height: 20px;
+  margin: 0 5px 6px -27px;
   border: 0;
   border-radius: 5px;
   background: transparent;
   color: #697386;
   font-weight: 760;
+  line-height: 1;
 }
 
 .tab-close-button:hover,

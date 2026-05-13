@@ -88,6 +88,95 @@ test("uses a light IDE chrome with a dark editor surface", async ({ page }) => {
   expect(visualShell.chatPane.width).toBeGreaterThan(340);
 });
 
+test("keeps editor file tabs compact while preserving tab actions", async ({ page }) => {
+  const workspaceRoot = "/tmp/simple-ai-agent-tab-fixture";
+  const longPath = "src/features/editor/very-long-file-name-for-tab-density-check.ts";
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.route("**/api/workspace/select**", async (route) => {
+    await route.fulfill({
+      contentType: "application/json",
+      json: { workspaceRoot },
+    });
+  });
+  await page.route("**/api/files/tree**", async (route) => {
+    await route.fulfill({
+      contentType: "application/json",
+      json: {
+        items: [
+          { kind: "file", path: "src/app.ts" },
+          { kind: "file", path: longPath },
+        ],
+        limit: 100,
+        truncated: false,
+      },
+    });
+  });
+  await page.route("**/api/files/content**", async (route) => {
+    const requestUrl = new URL(route.request().url());
+    const requestedPath = requestUrl.searchParams.get("path") ?? "";
+
+    await route.fulfill({
+      contentType: "application/json",
+      json: {
+        content: requestedPath === longPath ? "export const value = 1;" : "console.log('app');",
+        path: requestedPath,
+      },
+    });
+  });
+
+  await gotoEditor(page);
+  await page.getByRole("button", { name: "ワークスペースを開く" }).click();
+  await page.getByRole("treeitem", { name: "app.ts" }).click();
+  await expect(page.getByRole("tab", { name: "src/app.ts" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await page.getByRole("treeitem", { name: "very-long-file-name-for-tab-density-check.ts" }).click();
+
+  const tabMetrics = await page.locator(".editor-tab-item").first().evaluate((element) => {
+    const tab = element.querySelector(".editor-tab");
+    const label = element.querySelector(".editor-tab strong");
+    const closeButton = element.querySelector(".tab-close-button");
+    const tabList = document.querySelector(".editor-tabs");
+
+    for (const current of [tab, label, closeButton, tabList]) {
+      if (!(current instanceof HTMLElement)) {
+        throw new Error("Missing tab element");
+      }
+    }
+
+    const tabStyle = getComputedStyle(tab);
+    const labelStyle = getComputedStyle(label);
+
+    return {
+      closeButtonHeight: closeButton.getBoundingClientRect().height,
+      closeButtonWidth: closeButton.getBoundingClientRect().width,
+      labelOverflow: labelStyle.overflow,
+      labelTextOverflow: labelStyle.textOverflow,
+      maxWidth: tab.getBoundingClientRect().width,
+      paddingLeft: Number.parseFloat(tabStyle.paddingLeft),
+      tabHeight: tab.getBoundingClientRect().height,
+      tabListHeight: tabList.getBoundingClientRect().height,
+      tabMinWidth: Number.parseFloat(tabStyle.minWidth),
+    };
+  });
+
+  expect(tabMetrics.tabListHeight).toBeLessThanOrEqual(40);
+  expect(tabMetrics.tabHeight).toBeLessThanOrEqual(32);
+  expect(tabMetrics.paddingLeft).toBeLessThanOrEqual(10);
+  expect(tabMetrics.tabMinWidth).toBeLessThanOrEqual(132);
+  expect(tabMetrics.maxWidth).toBeLessThanOrEqual(220);
+  expect(tabMetrics.closeButtonWidth).toBeLessThanOrEqual(20);
+  expect(tabMetrics.closeButtonHeight).toBeLessThanOrEqual(20);
+  expect(tabMetrics.labelOverflow).toBe("hidden");
+  expect(tabMetrics.labelTextOverflow).toBe("ellipsis");
+
+  await page.getByRole("button", { name: "src/app.ts を閉じる" }).click();
+  await expect(page.getByRole("tab", { name: "src/app.ts" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: longPath })).toHaveAttribute("aria-selected", "true");
+});
+
 test("uses a narrower file tree by default and keeps the editor wider", async ({
   page,
 }) => {
