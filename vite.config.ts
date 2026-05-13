@@ -13,6 +13,7 @@ import { createFileTreeApiHandler } from "./src/features/file-tree/fileTreeApi";
 import { writeWebResponseToNodeResponse } from "./src/shared/server/httpResponse";
 import { createWorkspaceApiHandler } from "./src/features/workspace/workspaceApi";
 import { createNativeMacOSDirectoryPicker } from "./src/features/workspace/workspacePicker";
+import { createWorkspaceTemplateApiHandler } from "./src/features/workspace/workspaceTemplateApi";
 
 async function toWebRequest(request: IncomingMessage, targetUrl: string) {
   const chunks: Buffer[] = [];
@@ -41,6 +42,7 @@ export default defineConfig(({ mode }) => {
   const agentChatApiHandler = createAgentChatApiHandler();
   const llmSecretApiHandler = createLlmSecretApiHandler();
   const modelProviderApiHandler = createModelProviderApiHandler();
+  const workspaceTemplateApiHandler = createWorkspaceTemplateApiHandler();
 
   return {
     plugins: [
@@ -68,6 +70,17 @@ export default defineConfig(({ mode }) => {
                 "http://localhost/api/workspace/validate",
               );
               const apiResponse = await workspaceApiHandler(apiRequest);
+              await writeWebResponseToNodeResponse(response, apiResponse);
+            },
+          );
+          server.middlewares.use(
+            "/api/workspace/templates",
+            async (request, response) => {
+              const apiRequest = await toWebRequest(
+                request,
+                `http://localhost/api/workspace/templates${request.url ?? ""}`,
+              );
+              const apiResponse = await workspaceTemplateApiHandler(apiRequest);
               await writeWebResponseToNodeResponse(response, apiResponse);
             },
           );

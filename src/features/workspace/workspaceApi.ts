@@ -13,6 +13,7 @@ import {
   type WorkspaceSelectError,
   type WorkspaceSelectSuccess,
 } from "./workspaceSchemas";
+import { builtInWorkspaceTemplate } from "./workspaceTemplateStore";
 
 export type WorkspaceApiOptions = {
   selectDirectory(): Promise<string>;
@@ -56,23 +57,6 @@ async function validateWorkspaceRoot(
   });
 }
 
-const newWorkspaceTemplate = {
-  directories: ["notes", "tasks", "tasks/open", "tasks/done"],
-  files: [
-    {
-      path: "AGENTS.md",
-      content: `# AGENTS.md
-
-## Project Notes
-
-- Describe the purpose of this workspace here.
-- Keep task notes under \`tasks/open/\` and completed notes under \`tasks/done/\`.
-- Use \`notes/\` for free-form research and working notes.
-`,
-    },
-  ],
-} as const;
-
 async function applyNewWorkspaceTemplate(
   request: WorkspaceTemplateRequest,
 ): Promise<WorkspaceTemplateSuccess> {
@@ -84,7 +68,15 @@ async function applyNewWorkspaceTemplate(
   const createdFiles: string[] = [];
   const skippedExisting: string[] = [];
 
-  for (const directoryPath of newWorkspaceTemplate.directories) {
+  const directories = builtInWorkspaceTemplate.items.filter(
+    (item) => item.kind === "directory",
+  );
+  const files = builtInWorkspaceTemplate.items.filter(
+    (item) => item.kind === "file",
+  );
+
+  for (const directory of directories) {
+    const directoryPath = directory.path;
     if (await localWorkspaceFileStore.exists(context, directoryPath)) {
       skippedExisting.push(directoryPath);
       continue;
@@ -94,7 +86,7 @@ async function applyNewWorkspaceTemplate(
     createdDirectories.push(directoryPath);
   }
 
-  for (const file of newWorkspaceTemplate.files) {
+  for (const file of files) {
     if (await localWorkspaceFileStore.exists(context, file.path)) {
       throw Object.assign(
         new Error(`Template target already exists: ${file.path}`),
