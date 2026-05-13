@@ -449,6 +449,135 @@ describe("App", () => {
     expect(screen.queryByRole("complementary", { name: "AIチャット" })).not.toBeInTheDocument();
   });
 
+  it("routes to the templates page and manages user workspace templates", async () => {
+    let savedTemplate = {
+      id: "notes-template",
+      items: [
+        { kind: "directory", path: "notes" },
+        { content: "daily notes", kind: "file", path: "notes/today.md" },
+      ],
+      name: "Notes template",
+      source: "user",
+    };
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+
+      if (url === "/api/workspace/templates" && (!init?.method || init.method === "GET")) {
+        return new Response(
+          JSON.stringify({
+            templates: [
+              {
+                id: "built-in/basic-workspace",
+                items: [
+                  { content: "# AGENTS.md\n", kind: "file", path: "AGENTS.md" },
+                  { kind: "directory", path: "notes" },
+                ],
+                name: "Basic workspace",
+                source: "built-in",
+              },
+              savedTemplate,
+            ],
+          }),
+          { headers: { "Content-Type": "application/json" }, status: 200 },
+        );
+      }
+
+      if (url === "/api/workspace/templates/notes-template" && init?.method === "PUT") {
+        expect(JSON.parse(String(init.body))).toEqual({
+          items: [
+            { kind: "directory", path: "docs" },
+            { content: "updated notes", kind: "file", path: "docs/readme.md" },
+          ],
+          name: "Docs template",
+        });
+        savedTemplate = {
+          id: "notes-template",
+          items: [
+            { kind: "directory", path: "docs" },
+            { content: "updated notes", kind: "file", path: "docs/readme.md" },
+          ],
+          name: "Docs template",
+          source: "user",
+        };
+        return new Response(JSON.stringify({ template: savedTemplate }), {
+          headers: { "Content-Type": "application/json" },
+          status: 200,
+        });
+      }
+
+      if (url === "/api/workspace/templates/notes-template" && init?.method === "DELETE") {
+        return new Response(JSON.stringify({ ok: true }), {
+          headers: { "Content-Type": "application/json" },
+          status: 200,
+        });
+      }
+
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+
+    await renderApp("/editor");
+
+    fireEvent.click(screen.getByRole("link", { name: "テンプレート管理" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: "テンプレート管理" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+    });
+    expect(screen.queryByRole("region", { name: "エディターワークスペース" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "テンプレート管理" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Basic workspace" })).toBeInTheDocument();
+    expect(screen.getByText("アプリ内定義")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "内蔵テンプレートを複製" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "内蔵テンプレートを削除" })).not.toBeInTheDocument();
+    expect(screen.getByText("AGENTS.md")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Notes template" }));
+    fireEvent.change(screen.getByLabelText("テンプレート名"), { target: { value: "Docs template" } });
+    fireEvent.change(screen.getByLabelText("ディレクトリ 1"), { target: { value: "docs" } });
+    fireEvent.change(screen.getByLabelText("ファイルパス 2"), { target: { value: "docs/readme.md" } });
+    fireEvent.change(screen.getByLabelText("ファイル本文 2"), { target: { value: "updated notes" } });
+
+    expect(screen.getByText("検証OK")).toBeInTheDocument();
+    expect(screen.getByText("docs/readme.md")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("保存しました。")).toBeInTheDocument();
+    });
+    expect(fetchSpy).toHaveBeenCalledWith("/api/workspace/templates/notes-template", {
+      body: JSON.stringify({
+        items: [
+          { kind: "directory", path: "docs" },
+          { content: "updated notes", kind: "file", path: "docs/readme.md" },
+        ],
+        name: "Docs template",
+      }),
+      headers: { "Content-Type": "application/json" },
+      method: "PUT",
+    });
+
+    fireEvent.change(screen.getByLabelText("ファイルパス 2"), { target: { value: "docs/deep/readme.md" } });
+    expect(screen.getByText("ファイルは直下または一層ディレクトリ直下だけに作成できます。")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("ファイルパス 2"), { target: { value: "docs/readme.md" } });
+    fireEvent.click(screen.getByRole("button", { name: "項目を追加" }));
+    fireEvent.click(screen.getByRole("button", { name: "項目 3 を削除" }));
+    expect(screen.queryByLabelText("ディレクトリ 3")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "削除" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("削除しました。")).toBeInTheDocument();
+    });
+    expect(fetchSpy).toHaveBeenCalledWith("/api/workspace/templates/notes-template", {
+      method: "DELETE",
+    });
+  });
+
   it("does not restore the last workspace when the setting is disabled", async () => {
     localStorage.setItem("simple-ai-agent:last-workspace-root", "/tmp/stored-workspace");
     localStorage.setItem(

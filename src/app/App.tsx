@@ -13,12 +13,11 @@ import {
 } from "react";
 import { FiEdit3, FiFolder, FiSettings } from "react-icons/fi";
 import { FaUndo } from "react-icons/fa";
-import { Link, Outlet, useLocation } from "@tanstack/react-router";
+import { Link, Outlet } from "@tanstack/react-router";
 import { ChatPane, type AppliedEditProposal } from "../features/ai-chat/ChatPane";
 import { EditorPane } from "../features/editor/EditorPane";
 import { FileTreePane } from "../features/file-tree/FileTreePane";
 import { SettingsPage } from "../features/settings/SettingsPage";
-import { TemplatesPage } from "../features/workspace/TemplatesPage";
 import {
   llmSecretListResponseSchema,
   llmProviderListResponseSchema,
@@ -516,8 +515,6 @@ type AppShellProps = {
 };
 
 function AppShell({ onTemplateApplied, onWorkspaceSelected, workspaceRoot }: AppShellProps) {
-  const location = useLocation();
-
   return (
     <main className="app-shell" aria-label="シンプルAIエージェント">
       <nav className="app-sidebar" aria-label="画面切り替え">
@@ -560,7 +557,7 @@ function AppShell({ onTemplateApplied, onWorkspaceSelected, workspaceRoot }: App
           onWorkspaceSelected={onWorkspaceSelected}
         />
         <div className="app-view-stack">
-          {location.pathname === "/templates" ? <TemplatesPage /> : <Outlet />}
+          <Outlet />
         </div>
       </div>
     </main>
