@@ -246,14 +246,23 @@ describe("App", () => {
     expect(screen.getByText("appended text selected editor text")).toBeInTheDocument();
   });
 
-  it("opens settings from the file tree footer, persists UI settings, and passes model selection to chat", async () => {
+  it("switches to the settings page from the app sidebar, persists UI settings, and shares model selection with chat", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(providerResponse());
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: "ワークスペースを開く" }));
-    fireEvent.click(screen.getByRole("button", { name: "設定を開く" }));
+    expect(screen.getByRole("navigation", { name: "画面切り替え" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "エディット画面" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "設定ページ" })).not.toHaveAttribute("aria-current");
+    expect(screen.queryByRole("button", { name: "設定を開く" })).not.toBeInTheDocument();
 
-    const dialog = await screen.findByRole("dialog", { name: "設定" });
+    fireEvent.click(screen.getByRole("button", { name: "ワークスペースを開く" }));
+    fireEvent.click(screen.getByRole("button", { name: "設定ページ" }));
+
+    expect(screen.getByRole("button", { name: "設定ページ" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "エディット画面" })).not.toHaveAttribute("aria-current");
+    expect(screen.queryByRole("region", { name: "エディターワークスペース" })).not.toBeInTheDocument();
+    const settingsPage = await screen.findByRole("region", { name: "設定" });
+    expect(screen.queryByRole("dialog", { name: "設定" })).not.toBeInTheDocument();
     const modelSelect = await screen.findByLabelText("LLMモデル");
     fireEvent.change(modelSelect, { target: { value: "openai:gpt-5.4-mini" } });
     fireEvent.click(screen.getByLabelText("エディターの行を折り返す"));
@@ -266,16 +275,16 @@ describe("App", () => {
     expect(screen.getByText("show noisy yes")).toBeInTheDocument();
     expect(localStorage.getItem("simple-ai-agent:user-settings:v1")).toContain("gpt-5.4-mini");
 
+    fireEvent.click(screen.getByRole("button", { name: "エディット画面" }));
+    expect(screen.getByRole("region", { name: "エディターワークスペース" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("mock chat model"), {
       target: { value: "deepseek:deepseek-v4-pro" },
     });
-    expect(modelSelect).toHaveValue("deepseek:deepseek-v4-pro");
     expect(screen.getByText("chat model deepseek/deepseek-v4-pro")).toBeInTheDocument();
 
-    fireEvent.keyDown(dialog, { key: "Escape" });
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "設定" })).not.toBeInTheDocument();
-    });
+    fireEvent.click(screen.getByRole("button", { name: "設定ページ" }));
+    expect(settingsPage).not.toBeInTheDocument();
+    expect(await screen.findByLabelText("LLMモデル")).toHaveValue("deepseek:deepseek-v4-pro");
   });
 
   it("does not restore the last workspace when the setting is disabled", () => {

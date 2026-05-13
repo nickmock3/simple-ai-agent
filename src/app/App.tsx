@@ -6,11 +6,12 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { FiEdit3, FiSliders } from "react-icons/fi";
 import { FaUndo } from "react-icons/fa";
 import { ChatPane, type AppliedEditProposal } from "../features/ai-chat/ChatPane";
 import { EditorPane } from "../features/editor/EditorPane";
 import { FileTreePane } from "../features/file-tree/FileTreePane";
-import { SettingsDialog } from "../features/settings/SettingsDialog";
+import { SettingsPage } from "../features/settings/SettingsPage";
 import {
   llmProviderListResponseSchema,
   normalizeUserSettings,
@@ -34,6 +35,8 @@ type ResizedPaneWidths = {
   center: number;
   right: number;
 };
+
+type AppView = "editor" | "settings";
 
 type ResizeDragState = {
   layoutWidth: number;
@@ -68,7 +71,7 @@ function clearStoredWorkspaceRoot() {
 
 export function App() {
   const [settings, setSettings] = useState<UserSettings>(() => readUserSettings());
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [activeView, setActiveView] = useState<AppView>("editor");
   const [llmProviders, setLlmProviders] = useState<LlmProviderChoice[]>([]);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null);
@@ -348,91 +351,117 @@ export function App() {
 
   return (
     <main className="app-shell" aria-label="シンプルAIエージェント">
-      <WorkspaceBar
-        workspaceRoot={workspaceRoot}
-        onTemplateApplied={() => {
-          setFileTreeRefreshKey((current) => current + 1);
-        }}
-        onWorkspaceSelected={(nextWorkspaceRoot) => {
-          setWorkspaceRoot(nextWorkspaceRoot);
-          writeStoredWorkspaceRoot(nextWorkspaceRoot);
-          setSelectedPath(null);
-          setDirtyPaths([]);
-          setEditorRefreshKey(0);
-          setFileTreeRefreshKey(0);
-        }}
-      />
-      <section
-        ref={layoutRef}
-        className="three-pane-layout"
-        aria-label="エディターワークスペース"
-        {...(threePaneLayoutStyle ? { style: threePaneLayoutStyle } : {})}
-      >
-        <div className="pane-resize-control" data-dragging={isPaneResizeDragging ? "true" : undefined}>
-          <div
-            aria-label="中央ペインとAIチャットの幅を調整"
-            aria-orientation="vertical"
-            className="pane-resize-handle"
-            role="separator"
-            onPointerDown={handleResizeStart}
-          />
-        </div>
-        <FileTreePane
-          dirtyPaths={dirtyPaths}
-          footer={
-            <SettingsDialog
+      <nav className="app-sidebar" aria-label="画面切り替え">
+        <button
+          type="button"
+          className="app-sidebar-button"
+          aria-current={activeView === "editor" ? "page" : undefined}
+          aria-label="エディット画面"
+          title="エディット画面"
+          onClick={() => setActiveView("editor")}
+        >
+          <FiEdit3 aria-hidden="true" focusable="false" />
+          <span>エディット画面</span>
+        </button>
+        <button
+          type="button"
+          className="app-sidebar-button"
+          aria-current={activeView === "settings" ? "page" : undefined}
+          aria-label="設定ページ"
+          title="設定ページ"
+          onClick={() => setActiveView("settings")}
+        >
+          <FiSliders aria-hidden="true" focusable="false" />
+          <span>設定ページ</span>
+        </button>
+      </nav>
+      <div className="app-main-area">
+        <WorkspaceBar
+          workspaceRoot={workspaceRoot}
+          onTemplateApplied={() => {
+            setFileTreeRefreshKey((current) => current + 1);
+          }}
+          onWorkspaceSelected={(nextWorkspaceRoot) => {
+            setWorkspaceRoot(nextWorkspaceRoot);
+            writeStoredWorkspaceRoot(nextWorkspaceRoot);
+            setSelectedPath(null);
+            setDirtyPaths([]);
+            setEditorRefreshKey(0);
+            setFileTreeRefreshKey(0);
+          }}
+        />
+        <div className="app-view-stack">
+          <section
+            ref={layoutRef}
+            className="three-pane-layout"
+            aria-label="エディターワークスペース"
+            hidden={activeView !== "editor"}
+            {...(threePaneLayoutStyle ? { style: threePaneLayoutStyle } : {})}
+          >
+            <div className="pane-resize-control" data-dragging={isPaneResizeDragging ? "true" : undefined}>
+              <div
+                aria-label="中央ペインとAIチャットの幅を調整"
+                aria-orientation="vertical"
+                className="pane-resize-handle"
+                role="separator"
+                onPointerDown={handleResizeStart}
+              />
+            </div>
+            <FileTreePane
+              dirtyPaths={dirtyPaths}
+              onFileOperation={handleFileOperation}
+              refreshKey={fileTreeRefreshKey}
+              showNoisyDirectories={settings.showNoisyDirectories}
+              workspaceRoot={workspaceRoot}
+              selectedPath={selectedPath}
+              onFileSelected={(path) => {
+                setSelectedPath(path);
+                setDirtyPaths([]);
+              }}
+            />
+            <EditorPane
+              wrapLines={settings.wrapEditorLines}
+              onActivePathChange={setSelectedPath}
+              onDirtyStateChange={handleDirtyStateChange}
+              onSendSelectionToChat={handleSendEditorSelectionToChat}
+              refreshKey={editorRefreshKey}
+              workspaceRoot={workspaceRoot}
+              selectedPath={selectedPath}
+            />
+            <ChatPane
+              appendedTextRequest={chatAppendRequest}
+              dirtyPaths={dirtyPaths}
+              llmProviders={llmProviders}
+              modelSelection={settings.modelSelection}
+              onAppliedEdit={handleAppliedEdit}
+              onModelSelectionChange={(modelSelection) => setSettings((current) => ({ ...current, modelSelection }))}
+              paneLayoutResetControl={
+                paneWidths ? (
+                  <button
+                    type="button"
+                    className="icon-action pane-layout-reset-button"
+                    aria-label="中央ペインとAIチャットの幅をリセット"
+                    title="中央ペインとAIチャットの幅をリセット"
+                    onClick={handleResetPaneWidths}
+                  >
+                    <FaUndo aria-hidden="true" focusable="false" />
+                  </button>
+                ) : null
+              }
+              workspaceRoot={workspaceRoot}
+            />
+          </section>
+          {activeView === "settings" ? (
+            <SettingsPage
               errorMessage={settingsError}
-              isOpen={isSettingsOpen}
               isWorkspaceOpen={workspaceRoot !== null}
               llmProviders={llmProviders}
-              onClose={() => setIsSettingsOpen(false)}
-              onOpen={() => setIsSettingsOpen(true)}
               onSettingsChange={setSettings}
               settings={settings}
             />
-          }
-          onFileOperation={handleFileOperation}
-          refreshKey={fileTreeRefreshKey}
-          showNoisyDirectories={settings.showNoisyDirectories}
-          workspaceRoot={workspaceRoot}
-          selectedPath={selectedPath}
-          onFileSelected={(path) => {
-            setSelectedPath(path);
-            setDirtyPaths([]);
-          }}
-        />
-        <EditorPane
-          wrapLines={settings.wrapEditorLines}
-          onActivePathChange={setSelectedPath}
-          onDirtyStateChange={handleDirtyStateChange}
-          onSendSelectionToChat={handleSendEditorSelectionToChat}
-          refreshKey={editorRefreshKey}
-          workspaceRoot={workspaceRoot}
-          selectedPath={selectedPath}
-        />
-        <ChatPane
-          appendedTextRequest={chatAppendRequest}
-          dirtyPaths={dirtyPaths}
-          llmProviders={llmProviders}
-          modelSelection={settings.modelSelection}
-          onAppliedEdit={handleAppliedEdit}
-          onModelSelectionChange={(modelSelection) => setSettings((current) => ({ ...current, modelSelection }))}
-          paneLayoutResetControl={
-            paneWidths ? (
-              <button
-                type="button"
-                className="icon-action pane-layout-reset-button"
-                aria-label="中央ペインとAIチャットの幅をリセット"
-                title="中央ペインとAIチャットの幅をリセット"
-                onClick={handleResetPaneWidths}
-              >
-                <FaUndo aria-hidden="true" focusable="false" />
-              </button>
-            ) : null
-          }
-          workspaceRoot={workspaceRoot}
-        />
-      </section>
+          ) : null}
+        </div>
+      </div>
     </main>
   );
 }
