@@ -144,9 +144,12 @@ MVPでは、既存のワークスペースを開く操作とは別に、ユー�
    - 設定ページはエディット画面の3ペインレイアウト内に表示しない。
    - AIモデル設定は`/api/llm/providers`が返す許可済みprovider/model一覧だけを表示し、選択した`providerId`/`modelId`を次回チャット送信の`modelSelection`に使う。
    - APIキー未設定などで利用不可のモデルは選択不可にし、利用不可理由を表示する。
-   - APIキー、base URL、その他シークレット値の入力、保存、表示は行わない。
+   - LLM APIキーは設定ページから入力・保存・削除できる。ただし、APIキー本文をクライアント側の永続ストレージへ保存してはならない。
+   - 保存済みAPIキーは再表示しない。設定ページでは、providerごとの「設定済み / 未設定」と、必要な場合だけ末尾4文字などの非機密メタデータを表示する。
+   - base URLなどの高度な接続設定はMVPでは環境変数のみで扱い、設定ページから入力・保存・表示しない。
    - UI設定として、エディターの行折り返し、左ペインのノイズディレクトリ表示、最後に開いたワークスペース復元を切り替えられる。
-   - 設定はクライアント側の`localStorage`に保存する。不正、古い、または現在の許可済みモデル一覧に合わない保存値は安全な既定値へフォールバックする。
+   - UI設定とモデル選択はクライアント側の`localStorage`に保存する。不正、古い、または現在の許可済みモデル一覧に合わない保存値は安全な既定値へフォールバックする。
+   - `localStorage`にはAPIキー、base URL、その他シークレット値を保存しない。
 
 ## ファイル取り扱い
 
@@ -174,9 +177,49 @@ AIエージェントはサーバー上で実行する。クライアントへAPI
 
 AI呼び出し、ストリーミング、ツール呼び出しはVercel AI SDKを使って実装する。
 
-LLMプロバイダーはOpenAI、DeepSeek、Geminiを切り替えられるようにする。APIキーはサーバー側の環境変数からのみ読み取り、クライアントへ渡してはならない。クライアントから送信できるのは、サーバーが許可した`providerId`と`modelId`のみとする。
+LLMプロバイダーはOpenAI、DeepSeek、Geminiを切り替えられるようにする。APIキーはサーバー側だけで扱い、クライアントへ渡してはならない。クライアントから送信できるのは、サーバーが許可した`providerId`と`modelId`、および設定ページから保存・削除するためのAPIキー入力値のみとする。
 
-環境変数の読み込みはサーバー起動時またはAPIハンドラー生成時の小さな設定読み込み境界に集約する。LLMプロバイダー生成、モデル選択、利用可能モデル一覧の判定では`process.env`や`NodeJS.ProcessEnv`を直接扱わず、読み込み済みのアプリ設定オブジェクトを注入して使う。
+環境変数の読み込みはサーバー起動時またはAPIハンドラー生成時の小さな設定読み込み境界に集約する。LLMプロバイダー生成、モデル選択、利用可能モデル一覧の判定では`process.env`や`NodeJS.ProcessEnv`を直接扱わず、読み込み済みのアプリ設定オブジェクトとシークレットストア境界を注入して使う。
+
+LLM APIキー保存はサーバー側の`LlmSecretStore`境界に集約する。対象OSはmacOSとWindowsのみとし、macOSではKeychain、WindowsではCredential Managerを使う。LinuxはMVP対象外とし、OSシークレットストア保存APIは明確な未対応エラーを返す。環境変数で指定されたAPIキーは引き続き利用でき、シークレットストアより優先する。
+
+APIキー解決の優先順位:
+
+1. 環境変数
+2. OSシークレットストア
+3. 未設定
+
+`LlmSecretStore`は少なくとも以下の操作を提供する。
+
+```ts
+type LlmSecretProviderId = "openai" | "deepseek" | "gemini";
+
+type LlmSecretStatus = {
+  providerId: LlmSecretProviderId;
+  source: "env" | "system" | "missing";
+  isConfigured: boolean;
+  maskedSuffix?: string;
+  canUpdate: boolean;
+  canDelete: boolean;
+};
+
+type LlmSecretStore = {
+  getApiKey(providerId: LlmSecretProviderId): Promise<string | null>;
+  getStatus(providerId: LlmSecretProviderId): Promise<LlmSecretStatus>;
+  setApiKey(providerId: LlmSecretProviderId, apiKey: string): Promise<void>;
+  deleteApiKey(providerId: LlmSecretProviderId): Promise<void>;
+};
+```
+
+シークレット保存のルール:
+
+- APIキー本文はレスポンス、ログ、会話履歴、チャットイベント、`localStorage`、ワークスペース内ファイル、`.data`配下のJSONに保存・表示しない。
+- APIキー入力値はZodでprovider IDと空文字でない文字列を検証する。
+- 保存後のAPIレスポンスはステータスだけを返し、APIキー本文を返さない。
+- 環境変数由来のAPIキーはUIから上書き・削除しない。UIでは環境変数で設定済みであることと、アプリ内から変更できないことを表示する。
+- OSシークレットストア由来のAPIキーはUIから更新・削除できる。
+- providerごとの保存名はアプリ固有のservice/account名に固定し、ワークスペースパスやチャット内容を含めない。
+- base URLなどAPIキー以外の接続設定はMVPではOSシークレットストアへ保存しない。
 
 プロバイダー固有の初期化、APIキー名、base URL、モデル生成方法は、LLMプロバイダープラグイン境界に閉じ込める。アプリケーションコードは特定プロバイダー固有の型や初期化処理へ直接依存しすぎないようにする。
 
@@ -259,7 +302,7 @@ type ChatModelSelection = {
 };
 ```
 
-`modelSelection`が省略された場合はサーバー側の既定選択を使う。UIからの切り替えは、サーバーが返す許可済みプロバイダー・モデル一覧を使って行う。APIキーの入力・保存・表示はMVP範囲外とする。
+`modelSelection`が省略された場合はサーバー側の既定選択を使う。UIからの切り替えは、サーバーが返す許可済みプロバイダー・モデル一覧を使って行う。APIキーの入力・保存・削除は設定ページから行い、APIキー本文の表示・再取得は行わない。
 
 エージェント実行はVercel AI SDKの型に合わせる。
 
@@ -632,6 +675,9 @@ type EditProposal = {
 - `GET /api/files/read?path=...`
 - `PUT /api/files/write`
 - `GET /api/llm/providers`
+- `GET /api/llm/secrets`
+- `PUT /api/llm/secrets/:providerId`
+- `DELETE /api/llm/secrets/:providerId`
 - `POST /api/chat/messages`
 - `GET /api/chat/conversations`
 - `GET /api/chat/conversations/:id`
@@ -649,7 +695,8 @@ type EditProposal = {
 - クライアントから渡されたパスを信用しない。
 - 共有のワークスペースパスユーティリティを通してパスを解決する。
 - パストラバーサルでワークスペース外へ出られないようにする。
-- OpenAI APIキーはサーバー側だけで扱う。
+- LLM APIキーはサーバー側だけで扱う。
+- APIキー本文をクライアントへ返さない。
 - 可能な範囲でログからシークレットを除外する。
 
 ## テスト
@@ -660,6 +707,7 @@ Vitestで以下をテストする。
 - テキスト/バイナリ判定。
 - ツールスキーマ検証。
 - LLMプロバイダープラグインの選択、モデル検証、APIキー不足エラー。
+- LLMシークレットストアの環境変数優先、OSシークレットストア読み書き、未対応OSエラー、APIキー本文非露出。
 - `AGENTS.md`の読み込み、サイズ上限、バイナリ拒否、system prompt合成、優先順位。
 - `Read`、`Edit`、`Create`、`CreateDirectory`、`Glob`、`Grep`、`Search`サービスの挙動。
 - 会話履歴の読み書き。
@@ -671,6 +719,7 @@ Playwrightで以下をテストする。
 - エディター保存。
 - チャットメッセージ表示。
 - UIからのLLMプロバイダー・モデル選択。
+- 設定ページからのLLM APIキー保存・削除と、保存後にAPIキー本文が再表示されないこと。
 - 編集案のApply/Rejectフロー。
 
 ## 環境
@@ -679,7 +728,7 @@ Playwrightで以下をテストする。
 
 - Bun
 - `PATH`上で利用できる`rg`
-- 選択中LLMプロバイダーに対応するAPIキー
+- 選択中LLMプロバイダーに対応するAPIキー。環境変数またはOSシークレットストアで設定する。
 - `ai`
 - `@ai-sdk/deepseek`
 - `@ai-sdk/openai`
@@ -707,3 +756,5 @@ GOOGLE_GENERATIVE_AI_API_KEY=...
 ```
 
 使用するモデルは、サーバー側の既定設定またはUIからの許可済みモデル選択で変更できる。既定のメインエージェントモデルは`deepseek-v4-pro`。
+
+macOSとWindowsでは、設定ページからAPIキーを保存した場合にOSの資格情報ストアを使う。環境変数で設定されたAPIキーはOS資格情報ストアより優先される。
