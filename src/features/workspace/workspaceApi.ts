@@ -13,9 +13,16 @@ import {
   type WorkspaceSelectError,
   type WorkspaceSelectSuccess,
 } from "./workspaceSchemas";
-import { builtInWorkspaceTemplate } from "./workspaceTemplateStore";
+import {
+  builtInWorkspaceTemplate,
+  getWorkspaceTemplate,
+  validateWorkspaceTemplateDefinition,
+  type WorkspaceTemplate,
+  type WorkspaceTemplateItem,
+} from "./workspaceTemplateStore";
 
 export type WorkspaceApiOptions = {
+  dataRoot?: string;
   selectDirectory(): Promise<string>;
 };
 
@@ -47,6 +54,18 @@ function statusForError(error: unknown): number {
   return 400;
 }
 
+function isTemplateDirectory(
+  item: WorkspaceTemplateItem,
+): item is Extract<WorkspaceTemplateItem, { kind: "directory" }> {
+  return item.kind === "directory";
+}
+
+function isTemplateFile(
+  item: WorkspaceTemplateItem,
+): item is Extract<WorkspaceTemplateItem, { kind: "file" }> {
+  return item.kind === "file";
+}
+
 async function validateWorkspaceRoot(
   workspaceRoot: string,
 ): Promise<WorkspaceSelectSuccess> {
@@ -59,6 +78,7 @@ async function validateWorkspaceRoot(
 
 async function applyNewWorkspaceTemplate(
   request: WorkspaceTemplateRequest,
+  options: Pick<WorkspaceApiOptions, "dataRoot">,
 ): Promise<WorkspaceTemplateSuccess> {
   const context = await localWorkspaceFileStore.createContext(
     request.workspaceRoot,
@@ -68,12 +88,14 @@ async function applyNewWorkspaceTemplate(
   const createdFiles: string[] = [];
   const skippedExisting: string[] = [];
 
-  const directories = builtInWorkspaceTemplate.items.filter(
-    (item) => item.kind === "directory",
-  );
-  const files = builtInWorkspaceTemplate.items.filter(
-    (item) => item.kind === "file",
-  );
+  const selectedTemplate = await resolveSelectedTemplate(request, options);
+  const templateItems: WorkspaceTemplateItem[] =
+    selectedTemplate.source === "user"
+      ? validateWorkspaceTemplateDefinition(selectedTemplate).items
+      : [...selectedTemplate.items];
+
+  const directories = templateItems.filter(isTemplateDirectory);
+  const files = templateItems.filter(isTemplateFile);
 
   for (const directory of directories) {
     const directoryPath = directory.path;
@@ -106,6 +128,28 @@ async function applyNewWorkspaceTemplate(
     skippedExisting,
     workspaceRoot: resolvedWorkspaceRoot,
   });
+}
+
+async function resolveSelectedTemplate(
+  request: WorkspaceTemplateRequest,
+  options: Pick<WorkspaceApiOptions, "dataRoot">,
+): Promise<WorkspaceTemplate> {
+  if (!request.templateId) {
+    return builtInWorkspaceTemplate;
+  }
+
+  const template = await getWorkspaceTemplate({
+    dataRoot: options.dataRoot,
+    templateId: request.templateId,
+  });
+
+  if (!template) {
+    throw Object.assign(new Error("Workspace template not found"), {
+      status: 404,
+    });
+  }
+
+  return template;
 }
 
 export function createWorkspaceApiHandler(options: WorkspaceApiOptions) {
@@ -161,7 +205,9 @@ export function createWorkspaceApiHandler(options: WorkspaceApiOptions) {
           );
         }
 
-        const body = await applyNewWorkspaceTemplate(requestBody.data);
+        const body = await applyNewWorkspaceTemplate(requestBody.data, {
+          dataRoot: options.dataRoot,
+        });
 
         return jsonResponse(body, 200);
       } catch (error) {

@@ -100,6 +100,144 @@ describe("WorkspaceBar", () => {
         );
       }
 
+      if (url === "/api/workspace/templates" && (!init?.method || init.method === "GET")) {
+        return new Response(
+          JSON.stringify({
+            templates: [
+              {
+                id: "built-in/basic-workspace",
+                items: [
+                  { content: "# AGENTS.md\n", kind: "file", path: "AGENTS.md" },
+                  { kind: "directory", path: "notes" },
+                ],
+                name: "Basic workspace",
+                source: "built-in",
+              },
+            ],
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        );
+      }
+
+      if (url.includes("/api/files/tree")) {
+        return new Response(JSON.stringify({ entries: [] }), {
+          headers: { "content-type": "application/json" },
+          status: 200,
+        });
+      }
+
+      return new Response(JSON.stringify({ providerId: "deepseek", providers: [] }), {
+        headers: { "content-type": "application/json" },
+        status: 200,
+      });
+    });
+
+    await renderApp();
+
+    await screen.findByText("/Users/ryo/project");
+    fireEvent.click(screen.getByRole("button", { name: "テンプレートを適用" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Basic workspace" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent("テンプレートを適用しました");
+    });
+    expect(fetchSpy).toHaveBeenCalledWith("/api/workspace/template", {
+      body: JSON.stringify({
+        templateId: "built-in/basic-workspace",
+        workspaceRoot: "/Users/ryo/project",
+      }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+  });
+
+  it("can start with an empty workspace without applying a template", async () => {
+    localStorage.setItem("simple-ai-agent:last-workspace-root", "/Users/ryo/project");
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+
+      if (url === "/api/workspace/validate" && init?.method === "POST") {
+        return new Response(JSON.stringify({ workspaceRoot: "/Users/ryo/project" }), {
+          headers: { "content-type": "application/json" },
+          status: 200,
+        });
+      }
+
+      if (url === "/api/workspace/templates" && (!init?.method || init.method === "GET")) {
+        return new Response(JSON.stringify({ templates: [] }), {
+          headers: { "content-type": "application/json" },
+          status: 200,
+        });
+      }
+
+      if (url.includes("/api/files/tree")) {
+        return new Response(JSON.stringify({ entries: [] }), {
+          headers: { "content-type": "application/json" },
+          status: 200,
+        });
+      }
+
+      return new Response(JSON.stringify({ providerId: "deepseek", providers: [] }), {
+        headers: { "content-type": "application/json" },
+        status: 200,
+      });
+    });
+
+    await renderApp();
+
+    await screen.findByText("/Users/ryo/project");
+    fireEvent.click(screen.getByRole("button", { name: "テンプレートを適用" }));
+    fireEvent.click(await screen.findByRole("button", { name: "空のワークスペースとして開始" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent("空のワークスペースとして開始しました");
+    });
+    expect(fetchSpy).not.toHaveBeenCalledWith("/api/workspace/template", expect.anything());
+  });
+
+  it("shows user templates and previews planned items before applying", async () => {
+    localStorage.setItem("simple-ai-agent:last-workspace-root", "/Users/ryo/project");
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+
+      if (url === "/api/workspace/validate" && init?.method === "POST") {
+        return new Response(JSON.stringify({ workspaceRoot: "/Users/ryo/project" }), {
+          headers: { "content-type": "application/json" },
+          status: 200,
+        });
+      }
+
+      if (url === "/api/workspace/templates" && (!init?.method || init.method === "GET")) {
+        return new Response(
+          JSON.stringify({
+            templates: [
+              {
+                id: "project-notes",
+                items: [
+                  { kind: "directory", path: "docs" },
+                  { content: "# Plan\n", kind: "file", path: "docs/plan.md" },
+                ],
+                name: "Project notes",
+                source: "user",
+              },
+            ],
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        );
+      }
+
+      if (url === "/api/workspace/template" && init?.method === "POST") {
+        return new Response(
+          JSON.stringify({
+            createdDirectories: ["docs"],
+            createdFiles: ["docs/plan.md"],
+            skippedExisting: [],
+            workspaceRoot: "/Users/ryo/project",
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 },
+        );
+      }
+
       if (url.includes("/api/files/tree")) {
         return new Response(JSON.stringify({ entries: [] }), {
           headers: { "content-type": "application/json" },
@@ -118,13 +256,19 @@ describe("WorkspaceBar", () => {
     await screen.findByText("/Users/ryo/project");
     fireEvent.click(screen.getByRole("button", { name: "テンプレートを適用" }));
 
+    expect(await screen.findByText("作成予定: docs")).toBeInTheDocument();
+    expect(screen.getByText("作成予定: docs/plan.md")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Project notes" }));
+
     await waitFor(() => {
-      expect(screen.getByRole("status")).toHaveTextContent("テンプレートを適用しました");
-    });
-    expect(fetchSpy).toHaveBeenCalledWith("/api/workspace/template", {
-      body: JSON.stringify({ workspaceRoot: "/Users/ryo/project" }),
-      headers: { "Content-Type": "application/json" },
-      method: "POST",
+      expect(fetchSpy).toHaveBeenCalledWith("/api/workspace/template", {
+        body: JSON.stringify({
+          templateId: "project-notes",
+          workspaceRoot: "/Users/ryo/project",
+        }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
     });
   });
 });

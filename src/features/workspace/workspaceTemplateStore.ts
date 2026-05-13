@@ -171,6 +171,15 @@ export async function listWorkspaceTemplates(
   return [builtInWorkspaceTemplate, ...(await readUserTemplates(dataRoot))];
 }
 
+export async function getWorkspaceTemplate(
+  options: WorkspaceTemplateStoreOptions & {
+    templateId: string;
+  },
+): Promise<WorkspaceTemplate | null> {
+  const templates = await listWorkspaceTemplates({ dataRoot: options.dataRoot });
+  return templates.find((template) => template.id === options.templateId) ?? null;
+}
+
 export async function saveUserWorkspaceTemplate(
   options: WorkspaceTemplateStoreOptions & {
     template: WorkspaceTemplateInput;

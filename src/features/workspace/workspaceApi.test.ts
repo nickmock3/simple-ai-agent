@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createWorkspaceApiHandler } from "./workspaceApi";
+import { saveUserWorkspaceTemplate } from "./workspaceTemplateStore";
 
 describe("workspace API", () => {
   it("returns the selected absolute workspace root", async () => {
@@ -204,6 +205,99 @@ describe("workspace API", () => {
       });
     } finally {
       rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("applies a selected user workspace template after revalidating the saved definition", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-template-"));
+    const dataRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-template-data-"));
+    await saveUserWorkspaceTemplate({
+      dataRoot,
+      template: {
+        id: "project-notes",
+        items: [
+          { kind: "directory", path: "docs" },
+          { content: "# Plan\n", kind: "file", path: "docs/plan.md" },
+        ],
+        name: "Project notes",
+      },
+    });
+    const handler = createWorkspaceApiHandler({
+      dataRoot,
+      selectDirectory: async () => root,
+    });
+
+    try {
+      const response = await handler(
+        new Request("http://localhost/api/workspace/template", {
+          body: JSON.stringify({ templateId: "project-notes", workspaceRoot: root }),
+          headers: { "Content-Type": "application/json" },
+          method: "POST",
+        }),
+      );
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body).toEqual({
+        createdDirectories: ["docs"],
+        createdFiles: ["docs/plan.md"],
+        skippedExisting: [],
+        workspaceRoot: await realpath(root),
+      });
+      expect(readFileSync(path.join(root, "docs", "plan.md"), "utf8")).toBe("# Plan\n");
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+      rmSync(dataRoot, { force: true, recursive: true });
+    }
+  });
+
+  it("rejects missing selected templates and user template conflicts", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-template-"));
+    const dataRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-template-data-"));
+    writeFileSync(path.join(root, "README.md"), "existing", "utf8");
+    await saveUserWorkspaceTemplate({
+      dataRoot,
+      template: {
+        id: "readme-template",
+        items: [{ content: "new", kind: "file", path: "README.md" }],
+        name: "Readme",
+      },
+    });
+    const handler = createWorkspaceApiHandler({
+      dataRoot,
+      selectDirectory: async () => root,
+    });
+
+    try {
+      const missingResponse = await handler(
+        new Request("http://localhost/api/workspace/template", {
+          body: JSON.stringify({ templateId: "missing", workspaceRoot: root }),
+          headers: { "Content-Type": "application/json" },
+          method: "POST",
+        }),
+      );
+      const conflictResponse = await handler(
+        new Request("http://localhost/api/workspace/template", {
+          body: JSON.stringify({ templateId: "readme-template", workspaceRoot: root }),
+          headers: { "Content-Type": "application/json" },
+          method: "POST",
+        }),
+      );
+
+      expect(missingResponse.status).toBe(404);
+      expect(await missingResponse.json()).toEqual({
+        code: "workspace_selection_failed",
+        message: "Workspace template not found",
+      });
+      expect(conflictResponse.status).toBe(409);
+      expect(await conflictResponse.json()).toEqual({
+        code: "workspace_selection_failed",
+        message: "Template target already exists: README.md",
+      });
+      expect(readFileSync(path.join(root, "README.md"), "utf8")).toBe("existing");
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+      rmSync(dataRoot, { force: true, recursive: true });
     }
   });
 });

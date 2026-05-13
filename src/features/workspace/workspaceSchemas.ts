@@ -9,6 +9,7 @@ export const workspaceValidateRequestSchema = z.object({
 });
 
 export const workspaceTemplateRequestSchema = z.object({
+  templateId: z.string().min(1).optional(),
   workspaceRoot: z.string().min(1),
 });
 

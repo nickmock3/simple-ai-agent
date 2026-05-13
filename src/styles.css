@@ -214,6 +214,48 @@ button {
   color: #1f6b46;
 }
 
+.workspace-template-picker {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.workspace-template-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.workspace-template-picker-header h2 {
+  margin: 0;
+  color: #111827;
+  font-size: 0.94rem;
+}
+
+.workspace-template-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.workspace-template-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.workspace-template-preview span {
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+  padding: 2px 7px;
+  font-size: 0.76rem;
+}
+
 .manual-workspace-field {
   max-width: min(72vw, 560px);
 }
