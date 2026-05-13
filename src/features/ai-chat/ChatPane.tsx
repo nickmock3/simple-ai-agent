@@ -6,6 +6,7 @@ import {
   type DragEvent,
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import {
   FaCheckCircle,
@@ -40,6 +41,7 @@ type ChatPaneProps = {
   modelSelection?: SelectedModel | null;
   onAppliedEdit?: (proposal: AppliedEditProposal) => void;
   onModelSelectionChange?: (modelSelection: SelectedModel | null) => void;
+  paneLayoutResetControl?: ReactNode;
   workspaceRoot: string | null;
 };
 
@@ -226,6 +228,7 @@ export function ChatPane({
   modelSelection = null,
   onAppliedEdit,
   onModelSelectionChange,
+  paneLayoutResetControl,
   workspaceRoot,
 }: ChatPaneProps) {
   const [activeConversation, setActiveConversation] = useState<Conversation | null>(null);
@@ -746,6 +749,7 @@ export function ChatPane({
         <span className="conversation-current-title">
           {activeConversation?.title ?? "会話なし"}
         </span>
+        {paneLayoutResetControl}
         <button
           aria-label="会話履歴を開く"
           className="icon-action"

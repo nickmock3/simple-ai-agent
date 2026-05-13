@@ -96,6 +96,63 @@ test("keeps header actions readable at a narrow width", async ({ page }) => {
   });
 });
 
+test("keeps pane resize reset control out of the divider and fills the right edge", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+
+  const divider = page.getByRole("separator", { name: "中央ペインとAIチャットの幅を調整" });
+  const dividerBox = await divider.boundingBox();
+  expect(dividerBox).not.toBeNull();
+
+  await page.mouse.move(dividerBox!.x + dividerBox!.width / 2, dividerBox!.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(dividerBox!.x - 120, dividerBox!.y + 80);
+  await page.mouse.up();
+
+  const resetButton = page.getByRole("button", { name: "中央ペインとAIチャットの幅をリセット" });
+  await expect(resetButton).toBeVisible();
+
+  const resizeLayout = await page.evaluate(() => {
+    const layout = document.querySelector(".three-pane-layout");
+    const chatPane = document.querySelector(".chat-pane");
+    const resetButton = document.querySelector(".pane-layout-reset-button");
+    const divider = document.querySelector(".pane-resize-handle");
+
+    for (const element of [layout, chatPane, resetButton, divider]) {
+      if (!(element instanceof HTMLElement)) {
+        throw new Error("Missing pane resize element");
+      }
+    }
+
+    const layoutRect = layout.getBoundingClientRect();
+    const chatRect = chatPane.getBoundingClientRect();
+    const resetRect = resetButton.getBoundingClientRect();
+    const dividerRect = divider.getBoundingClientRect();
+
+    const overlapsDivider =
+      resetRect.left < dividerRect.right &&
+      resetRect.right > dividerRect.left &&
+      resetRect.top < dividerRect.bottom &&
+      resetRect.bottom > dividerRect.top;
+
+    return {
+      chatRightGap: Math.round(layoutRect.right - chatRect.right),
+      resetInsideChat:
+        resetRect.left >= chatRect.left &&
+        resetRect.right <= chatRect.right &&
+        resetRect.top >= chatRect.top &&
+        resetRect.bottom <= chatRect.bottom,
+      resetOverlapsDivider: overlapsDivider,
+    };
+  });
+
+  expect(resizeLayout.chatRightGap).toBeLessThanOrEqual(1);
+  expect(resizeLayout.resetInsideChat).toBe(true);
+  expect(resizeLayout.resetOverlapsDivider).toBe(false);
+});
+
 test("keeps file tree, editor, and chat scrolling independent inside the viewport", async ({
   page,
 }) => {

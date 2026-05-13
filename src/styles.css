@@ -201,46 +201,27 @@ button {
 .pane-resize-control {
   position: relative;
   z-index: 3;
-  display: flex;
+  display: grid;
   grid-column: 3;
   grid-row: 1;
-  justify-content: center;
+  place-items: stretch center;
   min-width: 1px;
 }
 
 .pane-layout-reset-button {
-  position: absolute;
-  top: 12px;
-  left: 50%;
   display: grid;
   width: 30px;
   height: 30px;
   padding: 0;
-  transform: translateX(-50%) scale(0.96);
   place-items: center;
   border-radius: 6px;
   font-size: 0.78rem;
   line-height: 1;
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity 0.14s ease,
-    transform 0.14s ease;
-}
-
-.pane-resize-control:hover .pane-layout-reset-button,
-.pane-resize-control:focus-within .pane-layout-reset-button,
-.pane-resize-control[data-dragging="true"] .pane-layout-reset-button,
-.pane-resize-control[data-resized="true"] .pane-layout-reset-button {
-  transform: translateX(-50%) scale(1);
-  opacity: 1;
-  pointer-events: auto;
 }
 
 .pane-resize-handle {
   position: relative;
   z-index: 1;
-  flex: 0 0 12px;
   width: 12px;
   margin-inline: -5px;
   border: 0;

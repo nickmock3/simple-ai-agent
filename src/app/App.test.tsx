@@ -62,6 +62,7 @@ vi.mock("../features/ai-chat/ChatPane", () => ({
     modelSelection,
     onAppliedEdit,
     onModelSelectionChange,
+    paneLayoutResetControl,
   }: {
     appendedTextRequest?: { id: number; text: string } | null;
     llmProviders?: Array<{
@@ -72,8 +73,10 @@ vi.mock("../features/ai-chat/ChatPane", () => ({
     modelSelection?: { modelId: string; providerId: string } | null;
     onAppliedEdit?: (proposal: { operation: "create" | "createDirectory" | "edit"; path: string }) => void;
     onModelSelectionChange?: (modelSelection: { modelId: string; providerId: string } | null) => void;
+    paneLayoutResetControl?: ReactNode;
   }) => (
-    <aside aria-label="AIチャット">
+    <aside aria-label="AIチャット" className="chat-pane">
+      <div className="conversation-toolbar">{paneLayoutResetControl}</div>
       <span>appended text {appendedTextRequest?.text ?? "none"}</span>
       <span>chat model {modelSelection ? `${modelSelection.providerId}/${modelSelection.modelId}` : "none"}</span>
       <select
@@ -319,18 +322,19 @@ describe("App", () => {
     });
 
     const divider = screen.getByRole("separator", { name: "中央ペインとAIチャットの幅を調整" });
-    const resetButton = screen.getByRole("button", { name: "中央ペインとAIチャットの幅をリセット" });
-
-    expect(resetButton.closest(".pane-resize-control")).not.toBeNull();
-    expect(resetButton.closest(".three-pane-layout-controls")).toBeNull();
+    expect(screen.queryByRole("button", { name: "中央ペインとAIチャットの幅をリセット" })).not.toBeInTheDocument();
 
     fireEvent.pointerDown(divider, { clientX: 820, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 920, pointerId: 1 });
     fireEvent.pointerUp(window, { pointerId: 1 });
 
     expect(layout).toHaveStyle({
-      gridTemplateColumns: "minmax(250px, 0.78fr) minmax(520px, 670px) 1px 260px",
+      gridTemplateColumns: "minmax(250px, calc(100% - 670px - 260px - 1px)) 670px 1px 260px",
     });
+
+    const resetButton = screen.getByRole("button", { name: "中央ペインとAIチャットの幅をリセット" });
+    expect(resetButton.closest(".conversation-toolbar")).not.toBeNull();
+    expect(resetButton.closest(".pane-resize-control")).toBeNull();
 
     fireEvent.click(resetButton);
 

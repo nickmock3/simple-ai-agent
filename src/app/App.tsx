@@ -342,7 +342,7 @@ export function App() {
 
   const threePaneLayoutStyle: CSSProperties | undefined = paneWidths
     ? {
-        gridTemplateColumns: `minmax(250px, 0.78fr) minmax(520px, ${paneWidths.center}px) 1px ${paneWidths.right}px`,
+        gridTemplateColumns: `minmax(250px, calc(100% - ${paneWidths.center}px - ${paneWidths.right}px - 1px)) ${paneWidths.center}px 1px ${paneWidths.right}px`,
       }
     : undefined;
 
@@ -368,20 +368,7 @@ export function App() {
         aria-label="エディターワークスペース"
         {...(threePaneLayoutStyle ? { style: threePaneLayoutStyle } : {})}
       >
-        <div
-          className="pane-resize-control"
-          data-resized={paneWidths !== null ? "true" : undefined}
-          data-dragging={isPaneResizeDragging ? "true" : undefined}
-        >
-          <button
-            type="button"
-            className="icon-action pane-layout-reset-button"
-            aria-label="中央ペインとAIチャットの幅をリセット"
-            title="中央ペインとAIチャットの幅をリセット"
-            onClick={handleResetPaneWidths}
-          >
-            <FaUndo aria-hidden="true" focusable="false" />
-          </button>
+        <div className="pane-resize-control" data-dragging={isPaneResizeDragging ? "true" : undefined}>
           <div
             aria-label="中央ペインとAIチャットの幅を調整"
             aria-orientation="vertical"
@@ -430,6 +417,19 @@ export function App() {
           modelSelection={settings.modelSelection}
           onAppliedEdit={handleAppliedEdit}
           onModelSelectionChange={(modelSelection) => setSettings((current) => ({ ...current, modelSelection }))}
+          paneLayoutResetControl={
+            paneWidths ? (
+              <button
+                type="button"
+                className="icon-action pane-layout-reset-button"
+                aria-label="中央ペインとAIチャットの幅をリセット"
+                title="中央ペインとAIチャットの幅をリセット"
+                onClick={handleResetPaneWidths}
+              >
+                <FaUndo aria-hidden="true" focusable="false" />
+              </button>
+            ) : null
+          }
           workspaceRoot={workspaceRoot}
         />
       </section>
