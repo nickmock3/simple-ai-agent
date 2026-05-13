@@ -872,7 +872,6 @@ export function ChatPane({
         />
         <div className="chat-form-footer">
           <label className="chat-model-selector">
-            <span>チャットLLMモデル</span>
             <select
               aria-label="チャットLLMモデル"
               disabled={!workspaceRoot || llmProviders.length === 0}
@@ -919,9 +918,6 @@ export function ChatPane({
           </div>
         ) : null}
       </form>
-      <div className="chat-disclaimer">
-        <span>{modelSelection ? `${modelSelection.providerId}/${modelSelection.modelId}` : "モデル未選択"}</span>
-      </div>
     </aside>
   );
 }

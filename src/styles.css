@@ -193,7 +193,7 @@ button {
 .three-pane-layout {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(250px, 0.78fr) minmax(520px, 1.86fr) 1px minmax(260px, 1.05fr);
+  grid-template-columns: minmax(190px, 0.52fr) minmax(560px, 2.5fr) 1px minmax(300px, 1fr);
   min-height: 0;
   background: #e2e7ee;
 }
@@ -1138,7 +1138,6 @@ button {
   }
 }
 
-.assistant-message,
 .user-message,
 .system-message,
 .tool-message,
@@ -1158,10 +1157,13 @@ button {
 
 .assistant-message {
   margin-right: 20px;
+  padding: 6px 2px 10px;
+  color: #111827;
+  line-height: 1.65;
 }
 
 .assistant-message.is-generating {
-  border-style: dashed;
+  padding: 10px 2px 12px;
 }
 
 .message-markdown {
@@ -1377,7 +1379,6 @@ button {
   display: grid;
   flex: 1 1 190px;
   min-width: 0;
-  gap: 4px;
 }
 
 .chat-model-selector span {

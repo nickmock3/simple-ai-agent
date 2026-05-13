@@ -23,11 +23,11 @@ import { WorkspaceBar } from "../features/workspace/WorkspaceBar";
 import { workspaceSelectSuccessSchema } from "../features/workspace/workspaceSchemas";
 
 const LAST_WORKSPACE_ROOT_KEY = "simple-ai-agent:last-workspace-root";
-const DEFAULT_CENTER_PANE_WIDTH = 570;
-const DEFAULT_RIGHT_PANE_WIDTH = 360;
-const MIN_LEFT_PANE_WIDTH = 250;
-const MIN_CENTER_PANE_WIDTH = 520;
-const MIN_RIGHT_PANE_WIDTH = 260;
+const DEFAULT_CENTER_PANE_WIDTH = 720;
+const DEFAULT_RIGHT_PANE_WIDTH = 340;
+const MIN_LEFT_PANE_WIDTH = 190;
+const MIN_CENTER_PANE_WIDTH = 560;
+const MIN_RIGHT_PANE_WIDTH = 300;
 const GRID_GAP_WIDTH = 1;
 
 type ResizedPaneWidths = {
@@ -342,7 +342,7 @@ export function App() {
 
   const threePaneLayoutStyle: CSSProperties | undefined = paneWidths
     ? {
-        gridTemplateColumns: `minmax(250px, calc(100% - ${paneWidths.center}px - ${paneWidths.right}px - 1px)) ${paneWidths.center}px 1px ${paneWidths.right}px`,
+        gridTemplateColumns: `minmax(${MIN_LEFT_PANE_WIDTH}px, calc(100% - ${paneWidths.center}px - ${paneWidths.right}px - 1px)) ${paneWidths.center}px 1px ${paneWidths.right}px`,
       }
     : undefined;
 

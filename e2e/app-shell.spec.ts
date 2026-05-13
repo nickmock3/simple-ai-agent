@@ -50,6 +50,59 @@ test("uses a light IDE chrome with a dark editor surface", async ({ page }) => {
   expect(visualShell.chatPane.width).toBeGreaterThan(340);
 });
 
+test("uses a narrower file tree by default and keeps the editor wider", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+
+  const paneMetrics = await page.evaluate(() => {
+    const readWidth = (selector: string) => {
+      const element = document.querySelector(selector);
+      if (!(element instanceof HTMLElement)) {
+        throw new Error(`Missing element: ${selector}`);
+      }
+
+      return Math.round(element.getBoundingClientRect().width);
+    };
+
+    return {
+      chat: readWidth(".chat-pane"),
+      editor: readWidth(".editor-pane"),
+      fileTree: readWidth(".file-tree-pane"),
+    };
+  });
+
+  expect(paneMetrics.fileTree).toBeLessThanOrEqual(220);
+  expect(paneMetrics.editor).toBeGreaterThan(paneMetrics.fileTree * 2.8);
+  expect(paneMetrics.chat).toBeGreaterThanOrEqual(320);
+});
+
+test("removes duplicate chat model chrome and assistant message border", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+
+  await expect(page.getByLabel("チャットLLMモデル")).toBeVisible();
+  await expect(page.getByText("チャットLLMモデル")).toHaveCount(0);
+  await expect(page.locator(".chat-disclaimer")).toHaveCount(0);
+
+  const assistantChrome = await page.locator(".assistant-message").first().evaluate((element) => {
+    const style = getComputedStyle(element);
+
+    return {
+      borderStyle: style.borderStyle,
+      borderWidth: style.borderWidth,
+      paddingLeft: style.paddingLeft,
+    };
+  });
+
+  expect(assistantChrome.borderStyle).toBe("none");
+  expect(assistantChrome.borderWidth).toBe("0px");
+  expect(Number.parseFloat(assistantChrome.paddingLeft)).toBeGreaterThan(0);
+});
+
 test("keeps header actions readable at a narrow width", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto("/");
