@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile, stat } from "node:fs/promises";
-import { resolveWorkspaceFilePath } from "../workspace/workspaceFilePaths";
+import { LocalWorkspaceFileStore } from "../workspace/workspaceFileStore";
 import type { RecentTextFilesContext } from "./recentTextFilesContext";
 import { parseMaxAgentsMdBytes, readWorkspaceInstructionsConfig } from "./runtimeEnv";
 import type { WorkspaceStructureContext } from "./workspaceStructureContext";
@@ -154,43 +153,37 @@ function formatRecentTextFilesContext(context: RecentTextFilesContext): string {
 export async function loadWorkspaceAgentsInstructions(
   options: LoadWorkspaceAgentsInstructionsOptions,
 ): Promise<WorkspaceInstructions> {
-  let resolved: Awaited<ReturnType<typeof resolveWorkspaceFilePath>>;
   try {
-    resolved = await resolveWorkspaceFilePath(options.workspaceRoot, AGENTS_MD_PATH, {
-      requireExisting: true,
-    });
-  } catch (error) {
-    if (error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT") {
-      return skippedResult("missing");
-    }
-    return skippedResult("workspace-error");
-  }
-
-  try {
-    const fileStat = await stat(resolved.absolutePath);
-    if (!fileStat.isFile()) {
-      return skippedResult("not-file");
-    }
-
+    const store = await LocalWorkspaceFileStore.open(options.workspaceRoot);
     const maxBytes = options.maxBytes ?? readWorkspaceInstructionsConfig().maxAgentsMdBytes;
-    if (fileStat.size > maxBytes) {
-      return skippedResult("too-large");
-    }
-
-    const buffer = await readFile(resolved.absolutePath);
-    if (buffer.includes(0x00)) {
-      return skippedResult("binary");
-    }
-
+    const fileContent = await store.readTextFile(AGENTS_MD_PATH, { maxBytes });
     return {
-      content: buffer.toString("utf8"),
-      hash: createHash("sha256").update(buffer).digest("hex"),
+      content: fileContent.content,
+      hash: createHash("sha256").update(fileContent.content).digest("hex"),
       loaded: true,
       loadedAt: new Date().toISOString(),
       path: AGENTS_MD_PATH,
     };
-  } catch {
-    return skippedResult("read-error");
+  } catch (error) {
+    if (error instanceof Error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return skippedResult("missing");
+      }
+
+      if (error.message === "File is not readable as text") {
+        return skippedResult("not-file");
+      }
+
+      if (error.message.startsWith("File is too large")) {
+        return skippedResult("too-large");
+      }
+
+      if (error.message === "File appears to be binary") {
+        return skippedResult("binary");
+      }
+    }
+
+    return skippedResult("workspace-error");
   }
 }
 

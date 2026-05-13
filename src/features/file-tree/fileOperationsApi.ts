@@ -1,9 +1,6 @@
-import { lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { z } from "zod";
 import { invalidateWorkspaceStructureContext } from "../ai-agent/workspaceStructureContext";
-import { resolveWorkspaceFilePath } from "../workspace/workspaceFilePaths";
-import { resolveWorkspaceRoot } from "../workspace/workspacePaths";
+import { LocalWorkspaceFileStore, type WorkspaceFileStore } from "../workspace/workspaceFileStore";
 
 const createOperationSchema = z.object({
   kind: z.enum(["directory", "file"]),
@@ -31,89 +28,16 @@ const fileOperationSchema = z.discriminatedUnion("operation", [
   renameOperationSchema,
 ]);
 
+export type FileOperationsApiOptions = {
+  openFileStore?: (workspaceRoot: string) => Promise<WorkspaceFileStore>;
+};
+
 function jsonResponse<TBody>(body: TBody, status: number): Response {
   return Response.json(body, { status });
 }
 
 function requestMessage(error: unknown, fallbackMessage: string): string {
   return error instanceof Error ? error.message : fallbackMessage;
-}
-
-async function pathExists(absolutePath: string): Promise<boolean> {
-  try {
-    await lstat(absolutePath);
-    return true;
-  } catch (error) {
-    if (error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT") {
-      return false;
-    }
-    throw error;
-  }
-}
-
-async function createWorkspaceItem(
-  workspaceRoot: string,
-  itemPath: string,
-  kind: "directory" | "file",
-): Promise<string> {
-  const resolvedWorkspaceRoot = await resolveWorkspaceRoot(workspaceRoot);
-  const resolved = await resolveWorkspaceFilePath(resolvedWorkspaceRoot, itemPath, {
-    rejectHiddenSegments: true,
-  });
-
-  if (await pathExists(resolved.absolutePath)) {
-    throw Object.assign(new Error("Target path already exists"), { status: 409 });
-  }
-
-  if (kind === "directory") {
-    await mkdir(resolved.absolutePath);
-    return resolved.workspaceRelativePath;
-  }
-
-  await mkdir(path.dirname(resolved.absolutePath), { recursive: true });
-  await writeFile(resolved.absolutePath, "", { flag: "wx" });
-  return resolved.workspaceRelativePath;
-}
-
-async function deleteWorkspaceItem(
-  workspaceRoot: string,
-  itemPath: string,
-): Promise<string> {
-  const resolvedWorkspaceRoot = await resolveWorkspaceRoot(workspaceRoot);
-  const resolved = await resolveWorkspaceFilePath(resolvedWorkspaceRoot, itemPath, {
-    rejectHiddenSegments: true,
-    requireExisting: true,
-  });
-
-  await rm(resolved.absolutePath, { recursive: true });
-  return resolved.workspaceRelativePath;
-}
-
-async function renameWorkspaceItem(
-  workspaceRoot: string,
-  itemPath: string,
-  newPath: string,
-): Promise<{ path: string; newPath: string }> {
-  const resolvedWorkspaceRoot = await resolveWorkspaceRoot(workspaceRoot);
-  const source = await resolveWorkspaceFilePath(resolvedWorkspaceRoot, itemPath, {
-    rejectHiddenSegments: true,
-    requireExisting: true,
-  });
-  const target = await resolveWorkspaceFilePath(resolvedWorkspaceRoot, newPath, {
-    rejectHiddenSegments: true,
-  });
-
-  if (await pathExists(target.absolutePath)) {
-    throw Object.assign(new Error("Target path already exists"), { status: 409 });
-  }
-
-  await mkdir(path.dirname(target.absolutePath), { recursive: true });
-  await rename(source.absolutePath, target.absolutePath);
-
-  return {
-    newPath: target.workspaceRelativePath,
-    path: source.workspaceRelativePath,
-  };
 }
 
 function statusForError(error: unknown): number {
@@ -127,7 +51,9 @@ function statusForError(error: unknown): number {
   return 400;
 }
 
-export function createFileOperationsApiHandler() {
+export function createFileOperationsApiHandler(options: FileOperationsApiOptions = {}) {
+  const openFileStore = options.openFileStore ?? LocalWorkspaceFileStore.open;
+
   return async function fileOperationsApiHandler(request: Request): Promise<Response> {
     if (request.method !== "POST") {
       return jsonResponse({ message: "Method not allowed" }, 405);
@@ -139,12 +65,13 @@ export function createFileOperationsApiHandler() {
         return jsonResponse({ message: "Invalid file operation request" }, 400);
       }
 
+      const store = await openFileStore(parsedBody.data.workspaceRoot);
+
       if (parsedBody.data.operation === "create") {
-        const createdPath = await createWorkspaceItem(
-          parsedBody.data.workspaceRoot,
-          parsedBody.data.path,
-          parsedBody.data.kind,
-        );
+        const createdPath =
+          parsedBody.data.kind === "directory"
+            ? await store.createDirectory(parsedBody.data.path)
+            : await store.createFile(parsedBody.data.path, "");
         invalidateWorkspaceStructureContext(parsedBody.data.workspaceRoot);
 
         return jsonResponse(
@@ -158,10 +85,7 @@ export function createFileOperationsApiHandler() {
       }
 
       if (parsedBody.data.operation === "delete") {
-        const deletedPath = await deleteWorkspaceItem(
-          parsedBody.data.workspaceRoot,
-          parsedBody.data.path,
-        );
+        const deletedPath = await store.delete(parsedBody.data.path);
         invalidateWorkspaceStructureContext(parsedBody.data.workspaceRoot);
 
         return jsonResponse(
@@ -173,11 +97,7 @@ export function createFileOperationsApiHandler() {
         );
       }
 
-      const renamedPath = await renameWorkspaceItem(
-        parsedBody.data.workspaceRoot,
-        parsedBody.data.path,
-        parsedBody.data.newPath,
-      );
+      const renamedPath = await store.rename(parsedBody.data.path, parsedBody.data.newPath);
       invalidateWorkspaceStructureContext(parsedBody.data.workspaceRoot);
 
       return jsonResponse(
@@ -196,3 +116,4 @@ export function createFileOperationsApiHandler() {
     }
   };
 }
+

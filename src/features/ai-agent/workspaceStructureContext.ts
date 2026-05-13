@@ -1,7 +1,5 @@
-import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { noisyDirectoryNames } from "../workspace/workspaceFilePaths";
-import { resolveWorkspaceRoot } from "../workspace/workspacePaths";
+import { LocalWorkspaceFileStore, type WorkspaceFileTreeItem } from "../workspace/workspaceFileStore";
 
 const DEFAULT_MAX_ENTRIES = 200;
 
@@ -20,11 +18,6 @@ export type LoadWorkspaceStructureContextOptions = {
   workspaceRoot: string;
 };
 
-type WalkEntry = {
-  kind: "directory" | "file";
-  path: string;
-};
-
 const workspaceStructureContextCache = new Map<string, WorkspaceStructureContext>();
 
 function normalizeMaxEntries(maxEntries: number | undefined): number {
@@ -39,66 +32,12 @@ function normalizeMaxEntries(maxEntries: number | undefined): number {
   return maxEntries;
 }
 
-function toWorkspaceSummaryPath(relativePath: string, kind: WalkEntry["kind"]): string {
+function toWorkspaceSummaryPath(relativePath: string, kind: "directory" | "file"): string {
   const normalizedPath = relativePath.split(path.sep).join("/");
   return kind === "directory" ? `${normalizedPath}/` : normalizedPath;
 }
 
-async function walkWorkspaceStructure(
-  absoluteDirectoryPath: string,
-  relativeDirectoryPath: string,
-  entries: WalkEntry[],
-): Promise<{ directoryCount: number; fileCount: number }> {
-  const directoryEntries = await readdir(absoluteDirectoryPath, { withFileTypes: true });
-  directoryEntries.sort((left, right) => {
-    if (left.isDirectory() !== right.isDirectory()) {
-      return left.isDirectory() ? -1 : 1;
-    }
-    return left.name.localeCompare(right.name);
-  });
-
-  let directoryCount = 0;
-  let fileCount = 0;
-
-  for (const entry of directoryEntries) {
-    if (entry.isSymbolicLink()) {
-      continue;
-    }
-
-    if (entry.isDirectory()) {
-      if (noisyDirectoryNames.has(entry.name)) {
-        continue;
-      }
-
-      const childRelativePath = relativeDirectoryPath
-        ? path.join(relativeDirectoryPath, entry.name)
-        : entry.name;
-      entries.push({ kind: "directory", path: childRelativePath });
-      directoryCount += 1;
-
-      const childCounts = await walkWorkspaceStructure(
-        path.join(absoluteDirectoryPath, entry.name),
-        childRelativePath,
-        entries,
-      );
-      directoryCount += childCounts.directoryCount;
-      fileCount += childCounts.fileCount;
-      continue;
-    }
-
-    if (entry.isFile()) {
-      const childRelativePath = relativeDirectoryPath
-        ? path.join(relativeDirectoryPath, entry.name)
-        : entry.name;
-      entries.push({ kind: "file", path: childRelativePath });
-      fileCount += 1;
-    }
-  }
-
-  return { directoryCount, fileCount };
-}
-
-function formatSummary(entries: WalkEntry[], maxEntries: number): {
+function formatSummary(entries: WorkspaceFileTreeItem[], maxEntries: number): {
   omittedEntryCount: number;
   summary: string;
   truncated: boolean;
@@ -124,14 +63,18 @@ function formatSummary(entries: WalkEntry[], maxEntries: number): {
 export async function loadWorkspaceStructureContext(
   options: LoadWorkspaceStructureContextOptions,
 ): Promise<WorkspaceStructureContext> {
-  const resolvedWorkspaceRoot = await resolveWorkspaceRoot(options.workspaceRoot);
-  const entries: WalkEntry[] = [];
-  const counts = await walkWorkspaceStructure(resolvedWorkspaceRoot, "", entries);
-  const summary = formatSummary(entries, normalizeMaxEntries(options.maxEntries));
+  const store = await LocalWorkspaceFileStore.open(options.workspaceRoot);
+  const tree = await store.getFileTree({
+    includeNoisyDirectories: false,
+    limit: Number.MAX_SAFE_INTEGER,
+  });
+  const summary = formatSummary(tree.items, normalizeMaxEntries(options.maxEntries));
+  const directoryCount = tree.items.filter((item) => item.kind === "directory").length;
+  const fileCount = tree.items.filter((item) => item.kind === "file").length;
 
   return {
-    directoryCount: counts.directoryCount,
-    fileCount: counts.fileCount,
+    directoryCount,
+    fileCount,
     generatedAt: new Date().toISOString(),
     omittedEntryCount: summary.omittedEntryCount,
     summary: summary.summary,

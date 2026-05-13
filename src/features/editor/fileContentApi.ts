@@ -1,8 +1,5 @@
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { z } from "zod";
-import { resolveWorkspaceFilePath } from "../workspace/workspaceFilePaths";
-import { resolveWorkspaceRoot } from "../workspace/workspacePaths";
+import { LocalWorkspaceFileStore, type WorkspaceFileStore } from "../workspace/workspaceFileStore";
 
 const MAX_READ_BYTES = 1024 * 1024;
 
@@ -17,6 +14,10 @@ const writeBodySchema = z.object({
   workspaceRoot: z.string().min(1),
 });
 
+export type FileContentApiOptions = {
+  openFileStore?: (workspaceRoot: string) => Promise<WorkspaceFileStore>;
+};
+
 function jsonResponse<TBody>(body: TBody, status: number): Response {
   return Response.json(body, { status });
 }
@@ -25,55 +26,9 @@ function requestMessage(error: unknown, fallbackMessage: string): string {
   return error instanceof Error ? error.message : fallbackMessage;
 }
 
-async function resolveReadPath(
-  workspaceRoot: string,
-  filePath: string,
-): Promise<{ absolutePath: string; workspaceRoot: string }> {
-  const resolvedWorkspaceRoot = await resolveWorkspaceRoot(workspaceRoot);
-  const resolved = await resolveWorkspaceFilePath(resolvedWorkspaceRoot, filePath, {
-    requireExisting: true,
-  });
+export function createFileContentApiHandler(options: FileContentApiOptions = {}) {
+  const openFileStore = options.openFileStore ?? LocalWorkspaceFileStore.open;
 
-  return {
-    absolutePath: resolved.absolutePath,
-    workspaceRoot: resolved.workspaceRoot,
-  };
-}
-
-async function readTextFile(filePath: string): Promise<{ content: string; truncated: boolean }> {
-  const fileStat = await stat(filePath);
-  if (!fileStat.isFile()) {
-    throw new Error("File is not readable as text");
-  }
-
-  if (fileStat.size > MAX_READ_BYTES) {
-    throw new Error(`File is too large to open (max ${MAX_READ_BYTES} bytes)`);
-  }
-
-  const fileBuffer = await readFile(filePath);
-  if (fileBuffer.includes(0x00)) {
-    throw new Error("File appears to be binary");
-  }
-
-  return {
-    content: fileBuffer.toString("utf8"),
-    truncated: false,
-  };
-}
-
-async function saveTextFile(workspaceRoot: string, filePath: string, content: string): Promise<string> {
-  const resolvedWorkspaceRoot = await resolveWorkspaceRoot(workspaceRoot);
-  const resolved = await resolveWorkspaceFilePath(resolvedWorkspaceRoot, filePath, {
-    rejectHiddenSegments: true,
-  });
-
-  await mkdir(path.dirname(resolved.absolutePath), { recursive: true });
-  await writeFile(resolved.absolutePath, content, "utf8");
-
-  return resolved.workspaceRelativePath;
-}
-
-export function createFileContentApiHandler() {
   return async function fileContentApiHandler(request: Request): Promise<Response> {
     if (request.method === "GET") {
       const parsedQuery = readQuerySchema.safeParse({
@@ -86,17 +41,15 @@ export function createFileContentApiHandler() {
       }
 
       try {
-        const filePath = await resolveReadPath(
-          parsedQuery.data.workspaceRoot,
-          parsedQuery.data.path,
-        );
-        const fileContent = await readTextFile(filePath.absolutePath);
-        const relativePath = path.relative(filePath.workspaceRoot, filePath.absolutePath);
+        const store = await openFileStore(parsedQuery.data.workspaceRoot);
+        const fileContent = await store.readTextFile(parsedQuery.data.path, {
+          maxBytes: MAX_READ_BYTES,
+        });
 
         return jsonResponse(
           {
             content: fileContent.content,
-            path: relativePath,
+            path: fileContent.path,
             truncated: fileContent.truncated,
           },
           200,
@@ -116,11 +69,8 @@ export function createFileContentApiHandler() {
           return jsonResponse({ message: "Invalid file write request" }, 400);
         }
 
-        const savedPath = await saveTextFile(
-          parsedBody.data.workspaceRoot,
-          parsedBody.data.path,
-          parsedBody.data.content,
-        );
+        const store = await openFileStore(parsedBody.data.workspaceRoot);
+        const savedPath = await store.saveTextFile(parsedBody.data.path, parsedBody.data.content);
 
         return jsonResponse(
           {
@@ -137,3 +87,4 @@ export function createFileContentApiHandler() {
     return jsonResponse({ message: "Method not allowed" }, 405);
   };
 }
+

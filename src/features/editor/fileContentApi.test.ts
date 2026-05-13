@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createFileContentApiHandler } from "./fileContentApi";
+import type { WorkspaceFileStore } from "../workspace/workspaceFileStore";
 
 function readRequest(workspaceRoot: string, filePath: string) {
   const url = new URL("http://localhost/api/files/content");
@@ -27,6 +28,59 @@ function saveRequest(workspaceRoot: string, filePath: string, content: string) {
 }
 
 describe("file content API", () => {
+  it("uses an injected workspace file store for reads and saves", async () => {
+    const calls: string[] = [];
+    const store: WorkspaceFileStore = {
+      createDirectory: async () => {
+        throw new Error("unused");
+      },
+      createFile: async () => {
+        throw new Error("unused");
+      },
+      delete: async () => {
+        throw new Error("unused");
+      },
+      exists: async () => false,
+      getFileTree: async () => ({ items: [], limit: 100, truncated: false }),
+      readTextFile: async (filePath) => {
+        calls.push(`read:${filePath}`);
+        return { content: "from store", path: "normalized.txt", truncated: false };
+      },
+      rename: async () => {
+        throw new Error("unused");
+      },
+      saveTextFile: async (filePath, content) => {
+        calls.push(`save:${filePath}:${content}`);
+        return "saved.txt";
+      },
+      workspaceRoot: "/workspace",
+    };
+    const handler = createFileContentApiHandler({
+      openFileStore: async (workspaceRoot) => {
+        calls.push(`open:${workspaceRoot}`);
+        return store;
+      },
+    });
+
+    const readResponse = await handler(readRequest("/workspace", "note.txt"));
+    const saveResponse = await handler(saveRequest("/workspace", "note.txt", "saved"));
+
+    await expect(readResponse.json()).resolves.toMatchObject({
+      content: "from store",
+      path: "normalized.txt",
+    });
+    await expect(saveResponse.json()).resolves.toMatchObject({
+      content: "saved",
+      path: "saved.txt",
+    });
+    expect(calls).toEqual([
+      "open:/workspace",
+      "read:note.txt",
+      "open:/workspace",
+      "save:note.txt:saved",
+    ]);
+  });
+
   it("reads and saves a workspace-relative text file", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-content-"));
     writeFileSync(path.join(root, "note.txt"), "before");

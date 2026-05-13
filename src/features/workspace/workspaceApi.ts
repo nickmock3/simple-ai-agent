@@ -1,8 +1,6 @@
-import { lstat, mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { invalidateWorkspaceStructureContext } from "../ai-agent/workspaceStructureContext";
-import { resolveWorkspaceFilePath } from "./workspaceFilePaths";
 import { resolveWorkspaceRoot } from "./workspacePaths";
+import { LocalWorkspaceFileStore } from "./workspaceFileStore";
 import {
   workspaceSelectErrorSchema,
   workspaceSelectSuccessSchema,
@@ -48,18 +46,6 @@ function statusForError(error: unknown): number {
   return 400;
 }
 
-async function pathExists(absolutePath: string): Promise<boolean> {
-  try {
-    await lstat(absolutePath);
-    return true;
-  } catch (error) {
-    if (error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT") {
-      return false;
-    }
-    throw error;
-  }
-}
-
 async function validateWorkspaceRoot(workspaceRoot: string): Promise<WorkspaceSelectSuccess> {
   const resolvedWorkspaceRoot = await resolveWorkspaceRoot(workspaceRoot);
 
@@ -88,40 +74,32 @@ const newWorkspaceTemplate = {
 async function applyNewWorkspaceTemplate(
   request: WorkspaceTemplateRequest,
 ): Promise<WorkspaceTemplateSuccess> {
-  const resolvedWorkspaceRoot = await resolveWorkspaceRoot(request.workspaceRoot);
+  const store = await LocalWorkspaceFileStore.open(request.workspaceRoot);
+  const resolvedWorkspaceRoot = store.workspaceRoot;
   const createdDirectories: string[] = [];
   const createdFiles: string[] = [];
   const skippedExisting: string[] = [];
 
   for (const directoryPath of newWorkspaceTemplate.directories) {
-    const resolved = await resolveWorkspaceFilePath(resolvedWorkspaceRoot, directoryPath, {
-      rejectHiddenSegments: true,
-    });
-
-    if (await pathExists(resolved.absolutePath)) {
-      skippedExisting.push(resolved.workspaceRelativePath);
+    if (await store.exists(directoryPath)) {
+      skippedExisting.push(directoryPath);
       continue;
     }
 
-    await mkdir(resolved.absolutePath);
-    createdDirectories.push(resolved.workspaceRelativePath);
+    await store.createDirectory(directoryPath);
+    createdDirectories.push(directoryPath);
   }
 
   for (const file of newWorkspaceTemplate.files) {
-    const resolved = await resolveWorkspaceFilePath(resolvedWorkspaceRoot, file.path, {
-      rejectHiddenSegments: true,
-    });
-
-    if (await pathExists(resolved.absolutePath)) {
+    if (await store.exists(file.path)) {
       throw Object.assign(
-        new Error(`Template target already exists: ${resolved.workspaceRelativePath}`),
+        new Error(`Template target already exists: ${file.path}`),
         { status: 409 },
       );
     }
 
-    await mkdir(path.dirname(resolved.absolutePath), { recursive: true });
-    await writeFile(resolved.absolutePath, file.content, { flag: "wx" });
-    createdFiles.push(resolved.workspaceRelativePath);
+    await store.createFile(file.path, file.content);
+    createdFiles.push(file.path);
   }
 
   invalidateWorkspaceStructureContext(resolvedWorkspaceRoot);

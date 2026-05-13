@@ -1,9 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { invalidateWorkspaceStructureContext } from "../ai-agent/workspaceStructureContext";
 import { resolveWorkspaceFilePath } from "../workspace/workspaceFilePaths";
-import { resolveWorkspaceRoot } from "../workspace/workspacePaths";
+import { LocalWorkspaceFileStore } from "../workspace/workspaceFileStore";
 import type { EditProposal } from "./conversationSchemas";
 
 export type CreateEditProposalInput = {
@@ -100,18 +99,8 @@ function isDirtyPath(proposalPath: string, dirtyPaths: string[]): boolean {
   });
 }
 
-async function readWorkspaceTextFile(absolutePath: string): Promise<string> {
-  const fileBuffer = await readFile(absolutePath);
-  if (fileBuffer.includes(0x00)) {
-    throw new Error("File appears to be binary");
-  }
-
-  return fileBuffer.toString("utf8");
-}
-
 async function resolveProposalPath(workspaceRoot: string, filePath: string) {
-  const resolvedWorkspaceRoot = await resolveWorkspaceRoot(workspaceRoot);
-  const resolvedPath = await resolveWorkspaceFilePath(resolvedWorkspaceRoot, filePath, {
+  const resolvedPath = await resolveWorkspaceFilePath(workspaceRoot, filePath, {
     rejectHiddenSegments: true,
     requireExisting: true,
   });
@@ -119,13 +108,12 @@ async function resolveProposalPath(workspaceRoot: string, filePath: string) {
   return {
     absolutePath: resolvedPath.absolutePath,
     workspaceRelativePath: resolvedPath.workspaceRelativePath,
-    workspaceRoot: resolvedWorkspaceRoot,
+    workspaceRoot: resolvedPath.workspaceRoot,
   };
 }
 
 async function resolveNewProposalPath(workspaceRoot: string, filePath: string) {
-  const resolvedWorkspaceRoot = await resolveWorkspaceRoot(workspaceRoot);
-  const resolvedPath = await resolveWorkspaceFilePath(resolvedWorkspaceRoot, filePath, {
+  const resolvedPath = await resolveWorkspaceFilePath(workspaceRoot, filePath, {
     rejectHiddenSegments: true,
     requireExisting: false,
   });
@@ -133,48 +121,20 @@ async function resolveNewProposalPath(workspaceRoot: string, filePath: string) {
   return {
     absolutePath: resolvedPath.absolutePath,
     workspaceRelativePath: resolvedPath.workspaceRelativePath,
-    workspaceRoot: resolvedWorkspaceRoot,
+    workspaceRoot: resolvedPath.workspaceRoot,
   };
 }
 
-async function fileExists(absolutePath: string): Promise<boolean> {
-  return stat(absolutePath)
-    .then((stats) => stats.isFile())
-    .catch((error: unknown) => {
-      if (error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT") {
-        return false;
-      }
-      throw error;
-    });
-}
-
-async function pathExists(absolutePath: string): Promise<boolean> {
-  return stat(absolutePath)
-    .then(() => true)
-    .catch((error: unknown) => {
-      if (error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT") {
-        return false;
-      }
-      throw error;
-    });
-}
-
-async function directoryExists(absolutePath: string): Promise<boolean> {
-  return stat(absolutePath)
-    .then((stats) => stats.isDirectory())
-    .catch((error: unknown) => {
-      if (error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT") {
-        return false;
-      }
-      throw error;
-    });
+async function openWorkspaceFileStore(workspaceRoot: string) {
+  return LocalWorkspaceFileStore.open(workspaceRoot);
 }
 
 export async function createEditProposalForWorkspace(
   input: CreateEditProposalInput,
 ): Promise<EditProposal> {
   const resolvedInput = await resolveProposalPath(input.workspaceRoot, input.path);
-  const currentContent = await readWorkspaceTextFile(resolvedInput.absolutePath);
+  const store = await openWorkspaceFileStore(resolvedInput.workspaceRoot);
+  const currentContent = (await store.readTextFile(resolvedInput.workspaceRelativePath)).content;
   const createdAt = nowIso();
 
   if (countExactOccurrences(currentContent, input.oldText) !== 1) {
@@ -203,7 +163,8 @@ export async function createFileProposalForWorkspace(
   input: CreateFileProposalInput,
 ): Promise<EditProposal> {
   const resolvedInput = await resolveNewProposalPath(input.workspaceRoot, input.path);
-  if (await fileExists(resolvedInput.absolutePath)) {
+  const store = await openWorkspaceFileStore(resolvedInput.workspaceRoot);
+  if (await store.exists(resolvedInput.workspaceRelativePath)) {
     throw new Error("Create proposal target file already exists");
   }
 
@@ -231,10 +192,15 @@ export async function createDirectoryProposalForWorkspace(
   input: CreateDirectoryProposalInput,
 ): Promise<EditProposal> {
   const resolvedInput = await resolveNewProposalPath(input.workspaceRoot, input.path);
-  if (await pathExists(resolvedInput.absolutePath)) {
+  const store = await openWorkspaceFileStore(resolvedInput.workspaceRoot);
+  if (await store.exists(resolvedInput.workspaceRelativePath)) {
     throw new Error("Create directory proposal target path already exists");
   }
-  if (!(await directoryExists(path.dirname(resolvedInput.absolutePath)))) {
+  const parentRelativePath = path.relative(
+    resolvedInput.workspaceRoot,
+    path.dirname(resolvedInput.absolutePath),
+  );
+  if (parentRelativePath && !(await store.exists(parentRelativePath))) {
     throw new Error("Parent directory does not exist");
   }
 
@@ -261,6 +227,7 @@ export async function createDirectoryProposalForWorkspace(
 export async function applyEditProposal(
   input: ApplyEditProposalInput,
 ): Promise<EditProposal> {
+  const store = await openWorkspaceFileStore(input.workspaceRoot);
   const resolvedInput =
     input.proposal.operation === "create" || input.proposal.operation === "createDirectory"
       ? await resolveNewProposalPath(input.workspaceRoot, input.proposal.path)
@@ -272,7 +239,7 @@ export async function applyEditProposal(
 
   if (input.proposal.operation === "create") {
     const updatedAt = nowIso();
-    if (await fileExists(resolvedInput.absolutePath)) {
+    if (await store.exists(resolvedInput.workspaceRelativePath)) {
       return {
         ...input.proposal,
         status: "conflict",
@@ -280,8 +247,7 @@ export async function applyEditProposal(
       };
     }
 
-    await mkdir(path.dirname(resolvedInput.absolutePath), { recursive: true });
-    await writeFile(resolvedInput.absolutePath, input.proposal.newText, "utf8");
+    await store.createFile(resolvedInput.workspaceRelativePath, input.proposal.newText);
     invalidateWorkspaceStructureContext(input.workspaceRoot);
     return {
       ...input.proposal,
@@ -292,14 +258,18 @@ export async function applyEditProposal(
 
   if (input.proposal.operation === "createDirectory") {
     const updatedAt = nowIso();
-    if (await pathExists(resolvedInput.absolutePath)) {
+    if (await store.exists(resolvedInput.workspaceRelativePath)) {
       return {
         ...input.proposal,
         status: "conflict",
         updatedAt,
       };
     }
-    if (!(await directoryExists(path.dirname(resolvedInput.absolutePath)))) {
+    const parentRelativePath = path.relative(
+      resolvedInput.workspaceRoot,
+      path.dirname(resolvedInput.absolutePath),
+    );
+    if (parentRelativePath && !(await store.exists(parentRelativePath))) {
       return {
         ...input.proposal,
         status: "conflict",
@@ -307,7 +277,7 @@ export async function applyEditProposal(
       };
     }
 
-    await mkdir(resolvedInput.absolutePath);
+    await store.createDirectory(resolvedInput.workspaceRelativePath);
     invalidateWorkspaceStructureContext(input.workspaceRoot);
     return {
       ...input.proposal,
@@ -316,7 +286,7 @@ export async function applyEditProposal(
     };
   }
 
-  const currentContent = await readWorkspaceTextFile(resolvedInput.absolutePath);
+  const currentContent = (await store.readTextFile(resolvedInput.workspaceRelativePath)).content;
   const matchCount = countExactOccurrences(currentContent, input.proposal.oldText);
 
   if (matchCount !== 1) {
@@ -334,8 +304,7 @@ export async function applyEditProposal(
     input.proposal.newText,
   );
 
-  await mkdir(path.dirname(resolvedInput.absolutePath), { recursive: true });
-  await writeFile(resolvedInput.absolutePath, updatedContent, "utf8");
+  await store.saveTextFile(resolvedInput.workspaceRelativePath, updatedContent);
   const updatedAt = nowIso();
 
   return {
