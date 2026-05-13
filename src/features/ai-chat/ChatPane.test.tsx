@@ -565,7 +565,9 @@ describe("ChatPane", () => {
     expect(footer).toContainElement(sendButton);
     expect(sendButton).toHaveClass("send-action");
     expect(sendButton).toHaveTextContent(/^$/);
-    expect(sendButton.querySelector("[aria-hidden='true']")).not.toBeNull();
+    const icon = sendButton.querySelector("svg.send-action-icon");
+    expect(icon).not.toBeNull();
+    expect(icon).toHaveAttribute("aria-hidden", "true");
     expect(screen.queryByRole("button", { name: "Tools" })).not.toBeInTheDocument();
     expect(screen.queryByText("⌘↵ to send")).not.toBeInTheDocument();
     expect(screen.queryByText("AI の回答は必ずしも正しいとは限りません。")).not.toBeInTheDocument();

@@ -253,7 +253,6 @@ button {
 }
 
 .workspace-open-action,
-.send-action,
 .edit-proposal-actions .secondary-action:first-child {
   border-color: #263044;
   background: #263044;
@@ -1428,6 +1427,7 @@ button {
 .chat-model-selector {
   display: grid;
   flex: 1 1 190px;
+  max-width: calc(100% - 48px);
   min-width: 0;
 }
 
@@ -1450,18 +1450,36 @@ button {
   flex: 0 0 auto;
   margin-left: auto;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: #263044;
+  color: #ffffff;
   padding: 0;
+  transition: background 120ms ease, color 120ms ease, opacity 120ms ease;
+}
+
+.send-action:hover,
+.send-action:focus-visible {
+  background: #3a465d;
+}
+
+.send-action:focus-visible {
+  outline: 2px solid #7aa7ff;
+  outline-offset: 2px;
+}
+
+.send-action:disabled {
+  background: #d7dde7;
+  color: #7d8798;
+  cursor: not-allowed;
 }
 
 .send-action-icon {
-  width: 10px;
-  height: 10px;
-  border-top: 2px solid currentColor;
-  border-right: 2px solid currentColor;
-  transform: translateX(-1px) rotate(45deg);
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
 }
 
 .chat-disclaimer {

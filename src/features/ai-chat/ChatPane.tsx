@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  FaArrowUp,
   FaCheckCircle,
   FaCircleNotch,
   FaExclamationTriangle,
@@ -907,7 +908,7 @@ export function ChatPane({
             type="submit"
             aria-label="送信"
           >
-            <span className="send-action-icon" aria-hidden="true" />
+            <FaArrowUp className="send-action-icon" aria-hidden="true" />
           </button>
         </div>
         {unavailableModels.length > 0 ? (
