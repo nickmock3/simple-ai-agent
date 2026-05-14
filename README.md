@@ -145,7 +145,10 @@ APIキーの解決順:
 - アプリ名とpackageメタデータ: `package.json`、ページタイトル、画面上の文言。
 - 内蔵ワークスペーステンプレート: `src/features/workspace/workspaceTemplateStore.ts`。
 - 初期 `AGENTS.md` の文面: `workspaceTemplateStore.ts` 内の内蔵テンプレート本文。
-- AgentProfile: `src/features/ai-agent/agentProfiles.ts`。
+- AgentProfile、system prompt、許可ツール、サブエージェント定義: `src/features/ai-agent/agentProfiles.ts`。
+  - ここで `agentProfileConfig` の `defaultProfileId` や `subAgentProfileIds`、各 profile の `systemPrompt` と `activeTools` を調整します。
+  - 追加したいツール権限やプロンプト差分は、このファイルの profile 定義に閉じ込めてください。
+  - `AGENTS.md` は追加の作業指示として使えますが、ファイル境界、承認制編集、tool 権限などの安全ルールは profile や `AGENTS.md` で緩和できません。
 - AgentToolPluginとツール構成: `src/features/ai-agent/agentTools.ts`。
 - LLM providerとmodel候補: `src/features/ai-agent/modelProvider.ts`。
 - 環境変数読み込み境界: `src/features/ai-agent/runtimeEnv.ts`。

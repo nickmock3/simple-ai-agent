@@ -1,12 +1,29 @@
 import { describe, expect, it } from "vitest";
+import { tool, type ToolSet } from "ai";
+import { z } from "zod";
 import {
+  agentProfileConfig,
+  getAgentProfile,
   getSubAgentProfile,
+  listSubAgentProfiles,
   mainAgentProfile,
   readOnlySubAgentProfile,
   searchSubAgentProfile,
+  selectProfileTools,
 } from "./agentProfiles";
 
 describe("agent profiles", () => {
+  it("exposes all built-in profiles through one configuration boundary", () => {
+    expect(agentProfileConfig.defaultProfileId).toBe("main-agent");
+    expect(agentProfileConfig.subAgentProfileIds).toEqual([
+      "read-only-sub-agent",
+      "workspace-search-sub-agent",
+    ]);
+    expect(getAgentProfile("main-agent")).toBe(mainAgentProfile);
+    expect(getAgentProfile("read-only-sub-agent")).toBe(readOnlySubAgentProfile);
+    expect(listSubAgentProfiles()).toEqual([readOnlySubAgentProfile, searchSubAgentProfile]);
+  });
+
   it("uses DeepSeek V4 Pro as the default main LLM", () => {
     expect(mainAgentProfile.model).toBe("deepseek-v4-pro");
     expect(mainAgentProfile.activeTools).toEqual([
@@ -46,5 +63,56 @@ describe("agent profiles", () => {
     expect(searchSubAgentProfile.systemPrompt).toContain("Read returns at most 2000 lines");
     expect(searchSubAgentProfile.systemPrompt).toContain("Do not create edit proposals");
     expect(getSubAgentProfile("workspace-search-sub-agent")).toBe(searchSubAgentProfile);
+  });
+
+  it("selects only profile-allowed tools from the available tool set", () => {
+    const tools: ToolSet = {
+      Edit: tool({
+        description: "Create an edit proposal.",
+        inputSchema: z.object({}),
+        execute: () => ({}),
+      }),
+      Grep: tool({
+        description: "Search text.",
+        inputSchema: z.object({}),
+        execute: () => ({}),
+      }),
+      Read: tool({
+        description: "Read a file.",
+        inputSchema: z.object({}),
+        execute: () => ({}),
+      }),
+    };
+
+    expect(
+      selectProfileTools(
+        {
+          ...readOnlySubAgentProfile,
+          activeTools: ["Read", "Grep"],
+        },
+        tools,
+      ),
+    ).toEqual({
+      Grep: tools.Grep,
+      Read: tools.Read,
+    });
+  });
+
+  it("rejects unknown active tools instead of silently ignoring them", () => {
+    expect(() =>
+      selectProfileTools(
+        {
+          ...mainAgentProfile,
+          activeTools: ["Read", "MissingTool"],
+        },
+        {
+          Read: tool({
+            description: "Read a file.",
+            inputSchema: z.object({}),
+            execute: () => ({}),
+          }),
+        },
+      ),
+    ).toThrow('Agent profile "main-agent" references unknown tools: MissingTool');
   });
 });

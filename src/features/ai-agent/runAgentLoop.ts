@@ -7,7 +7,11 @@ import {
   type SpawnSubAgentToolInput,
   type SpawnSubAgentToolOutput,
 } from "./agentTools";
-import { getSubAgentProfile, type AgentProfile } from "./agentProfiles";
+import {
+  getSubAgentProfile,
+  selectProfileTools,
+  type AgentProfile,
+} from "./agentProfiles";
 import type { ModelProvider } from "./modelProvider";
 import {
   loadRecentTextFilesContext as defaultLoadRecentTextFilesContext,
@@ -117,17 +121,6 @@ function mapStreamPart(part: unknown): AgentLoopEvent | null {
   }
 
   return null;
-}
-
-function selectProfileTools(profile: AgentProfile, tools: ToolSet): ToolSet {
-  const unknownToolNames = profile.activeTools.filter(
-    (toolName) => !Object.prototype.hasOwnProperty.call(tools, toolName),
-  );
-  if (unknownToolNames.length > 0) {
-    throw new Error(`Agent profile "${profile.id}" references unknown tools: ${unknownToolNames.join(", ")}`);
-  }
-
-  return Object.fromEntries(profile.activeTools.map((toolName) => [toolName, tools[toolName]]));
 }
 
 const DEFAULT_MAX_SUB_AGENT_SPAWNS = 2;
