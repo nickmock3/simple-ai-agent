@@ -374,7 +374,7 @@ button {
 
 .file-tree-pane {
   grid-column: 1;
-  padding: 20px 12px 18px;
+  padding: 14px 12px 18px;
   background: #fafbfd;
 }
 
@@ -421,6 +421,10 @@ button {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+.file-tree-pane .pane-heading {
+  margin-bottom: 10px;
 }
 
 .workspace-tree-root {
