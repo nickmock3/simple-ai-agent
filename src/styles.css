@@ -814,24 +814,6 @@ button {
   margin-right: auto;
 }
 
-.conversation-toolbar-action {
-  border: 0;
-  background: transparent;
-  color: #4d5b70;
-  padding: 0;
-}
-
-.conversation-toolbar-action svg {
-  width: 1rem;
-  height: 1rem;
-}
-
-.conversation-toolbar-action:hover,
-.conversation-toolbar-action:focus-visible {
-  background: #eef2f7;
-  color: #111827;
-}
-
 .icon-action {
   display: grid;
   flex: 0 0 auto;
@@ -848,6 +830,24 @@ button {
 .icon-action svg {
   width: 0.9rem;
   height: 0.9rem;
+}
+
+.conversation-toolbar-action {
+  border: 0;
+  background: transparent;
+  color: #4d5b70;
+  padding: 0;
+}
+
+.conversation-toolbar-action svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.conversation-toolbar-action:hover,
+.conversation-toolbar-action:focus-visible {
+  background: #eef2f7;
+  color: #111827;
 }
 
 .file-tree-toolbar-action {
