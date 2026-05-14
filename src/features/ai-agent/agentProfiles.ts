@@ -9,7 +9,9 @@ export type CoreAgentToolName =
   | "Grep"
   | "Search"
   | "UpdatePlan"
-  | "SpawnSubAgent";
+  | "SpawnSubAgent"
+  | "ListSkills"
+  | "UseSkill";
 
 export type AgentToolName = CoreAgentToolName | (string & Record<never, never>);
 
@@ -58,6 +60,8 @@ const builtInProfiles = {
       "Glob",
       "Grep",
       "Search",
+      "ListSkills",
+      "UseSkill",
       "Edit",
       "Create",
       "CreateDirectory",

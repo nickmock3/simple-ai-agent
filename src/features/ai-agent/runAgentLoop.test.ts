@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { stepCountIs, tool } from "ai";
 import { z } from "zod";
 import { mainAgentProfile } from "./agentProfiles";
+import { builtInAgentSkills } from "./agentSkills";
 import { runAgentLoop } from "./runAgentLoop";
 
 describe("runAgentLoop", () => {
@@ -45,6 +46,8 @@ describe("runAgentLoop", () => {
           "Glob",
           "Grep",
           "Search",
+          "ListSkills",
+          "UseSkill",
           "Edit",
           "Create",
           "CreateDirectory",
@@ -60,10 +63,12 @@ describe("runAgentLoop", () => {
           Edit: expect.any(Object),
           Glob: expect.any(Object),
           Grep: expect.any(Object),
+          ListSkills: expect.any(Object),
           Read: expect.any(Object),
           Search: expect.any(Object),
           SpawnSubAgent: expect.any(Object),
           UpdatePlan: expect.any(Object),
+          UseSkill: expect.any(Object),
         }),
       }),
     );
@@ -392,6 +397,74 @@ describe("runAgentLoop", () => {
     expect(streamText.mock.calls[0]?.[0]?.tools).not.toHaveProperty("Edit");
     expect(streamText.mock.calls[0]?.[0]?.tools).not.toHaveProperty("Create");
     expect(streamText.mock.calls[0]?.[0]?.tools).not.toHaveProperty("SpawnSubAgent");
+  });
+
+  it("adds activated skill instructions to the next AI SDK step without duplicating them", async () => {
+    const streamText = vi.fn().mockReturnValue({
+      fullStream: (async function* () {
+        yield { finishReason: "stop", totalUsage: { totalTokens: 1 }, type: "finish" };
+      })(),
+    });
+
+    for await (const _event of runAgentLoop({
+      messages: [{ content: "Use a skill", role: "user" }],
+      modelProvider: { getLanguageModel: vi.fn().mockReturnValue({}) },
+      profile: mainAgentProfile,
+      streamText,
+      workspaceRoot: "/tmp/workspace",
+    })) {
+      // drain stream
+    }
+
+    const firstCallOptions = streamText.mock.calls[0]?.[0];
+    await firstCallOptions.tools.UseSkill.execute(
+      { skillId: builtInAgentSkills[0].id },
+      {} as never,
+    );
+    await firstCallOptions.tools.UseSkill.execute(
+      { skillId: builtInAgentSkills[0].id },
+      {} as never,
+    );
+
+    const prepared = await firstCallOptions.prepareStep({
+      experimental_context: undefined,
+      messages: [],
+      model: {},
+      stepNumber: 1,
+      steps: [],
+    });
+    const system = prepared.system;
+
+    expect(system).toContain("Activated agent skills:");
+    expect(system).toContain(builtInAgentSkills[0].instruction);
+    expect(system.match(new RegExp(builtInAgentSkills[0].instruction, "g"))).toHaveLength(1);
+  });
+
+  it("does not let skill requiredTools enable tools outside the active profile", async () => {
+    const streamText = vi.fn().mockReturnValue({
+      fullStream: (async function* () {
+        yield { finishReason: "stop", totalUsage: { totalTokens: 1 }, type: "finish" };
+      })(),
+    });
+
+    for await (const _event of runAgentLoop({
+      messages: [{ content: "Use skills", role: "user" }],
+      modelProvider: { getLanguageModel: vi.fn().mockReturnValue({}) },
+      profile: {
+        ...mainAgentProfile,
+        activeTools: ["ListSkills", "UseSkill"],
+      },
+      streamText,
+      workspaceRoot: "/tmp/workspace",
+    })) {
+      // drain stream
+    }
+
+    expect(streamText.mock.calls[0]?.[0]?.activeTools).toEqual(["ListSkills", "UseSkill"]);
+    expect(streamText.mock.calls[0]?.[0]?.tools).toEqual({
+      ListSkills: expect.any(Object),
+      UseSkill: expect.any(Object),
+    });
   });
 
   it("throws when activeTools includes a tool that does not exist", async () => {

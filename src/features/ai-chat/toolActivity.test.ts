@@ -78,4 +78,35 @@ describe("tool activity summaries", () => {
       toolName: "Read",
     });
   });
+
+  it("summarizes skill activation without exposing skill instructions", () => {
+    expect(
+      summarizeToolActivity({
+        input: { skillId: "focused-implementation" },
+        toolCallId: "skill-1",
+        toolName: "UseSkill",
+        type: "tool-call",
+      }),
+    ).toMatchObject({
+      label: "UseSkill focused-implementation",
+      status: "running",
+    });
+
+    expect(
+      summarizeToolActivity({
+        output: {
+          displayName: "Focused implementation",
+          skillId: "focused-implementation",
+          status: "activated",
+        },
+        toolCallId: "skill-1",
+        toolName: "UseSkill",
+        type: "tool-result",
+      }),
+    ).toMatchObject({
+      detail: "Focused implementation",
+      label: "UseSkill focused-implementation",
+      status: "completed",
+    });
+  });
 });

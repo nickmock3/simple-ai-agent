@@ -7,8 +7,10 @@ import {
   createToolInputSchema,
   editToolInputSchema,
   spawnSubAgentToolInputSchema,
+  useSkillToolInputSchema,
   updatePlanToolInputSchema,
 } from "./agentTools";
+import { builtInAgentSkills } from "./agentSkills";
 
 describe("AI SDK agent tools", () => {
   it("validates Edit input with Zod but only creates an edit proposal", () => {
@@ -88,6 +90,53 @@ describe("AI SDK agent tools", () => {
         purpose: "Investigate",
       }),
     ).toThrow();
+  });
+
+  it("validates UseSkill input with Zod", () => {
+    expect(
+      useSkillToolInputSchema.parse({
+        skillId: builtInAgentSkills[0].id,
+      }),
+    ).toEqual({
+      skillId: builtInAgentSkills[0].id,
+    });
+
+    expect(() => useSkillToolInputSchema.parse({ skillId: "" })).toThrow();
+  });
+
+  it("lists skill metadata without instructions and activates only existing built-in skills", async () => {
+    const activeSkillIds = new Set<string>();
+    const tools = createAgentTools({
+      activeSkillIds,
+      workspaceRoot: "/tmp/workspace",
+    });
+
+    await expect(Promise.resolve(tools.ListSkills.execute?.({}, {} as never))).resolves.toEqual({
+      skills: expect.arrayContaining([
+        expect.objectContaining({
+          description: builtInAgentSkills[0].description,
+          displayName: builtInAgentSkills[0].displayName,
+          id: builtInAgentSkills[0].id,
+        }),
+      ]),
+    });
+    const listOutput = await Promise.resolve(tools.ListSkills.execute?.({}, {} as never));
+    expect(JSON.stringify(listOutput)).not.toContain(builtInAgentSkills[0].instruction);
+
+    await expect(
+      Promise.resolve(
+        tools.UseSkill.execute?.({ skillId: builtInAgentSkills[0].id }, {} as never),
+      ),
+    ).resolves.toEqual({
+      displayName: builtInAgentSkills[0].displayName,
+      skillId: builtInAgentSkills[0].id,
+      status: "activated",
+    });
+    expect([...activeSkillIds]).toEqual([builtInAgentSkills[0].id]);
+
+    await expect(
+      Promise.resolve(tools.UseSkill.execute?.({ skillId: "missing-skill" }, {} as never)),
+    ).rejects.toThrow(/Unknown skill/);
   });
 
   it("delegates tool execution to local services with the active workspace root", async () => {

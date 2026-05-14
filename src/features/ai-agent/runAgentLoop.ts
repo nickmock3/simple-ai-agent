@@ -7,6 +7,7 @@ import {
   type SpawnSubAgentToolInput,
   type SpawnSubAgentToolOutput,
 } from "./agentTools";
+import { getAgentSkill, type AgentSkill } from "./agentSkills";
 import {
   getSubAgentProfile,
   selectProfileTools,
@@ -42,6 +43,19 @@ type StreamTextFunction = (options: {
   maxOutputTokens?: number;
   messages: ModelMessage[];
   model: unknown;
+  prepareStep?: (options: {
+    experimental_context?: unknown;
+    messages: ModelMessage[];
+    model: unknown;
+    stepNumber: number;
+    steps: unknown[];
+  }) =>
+    | Promise<{
+        system?: string;
+      }>
+    | {
+        system?: string;
+      };
   stopWhen?: AgentProfile["stopWhen"];
   system: string;
   temperature?: number;
@@ -134,6 +148,17 @@ function createSubAgentMessages(input: SpawnSubAgentToolInput): ModelMessage[] {
   ];
 }
 
+function resolveActiveSkills(activeSkillIds: Set<string>): AgentSkill[] {
+  const activeSkills: AgentSkill[] = [];
+  for (const skillId of activeSkillIds) {
+    const skill = getAgentSkill(skillId);
+    if (skill) {
+      activeSkills.push(skill);
+    }
+  }
+  return activeSkills;
+}
+
 export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerator<AgentLoopEvent> {
   const streamText = options.streamText ?? (defaultStreamText as unknown as StreamTextFunction);
   const createTools = options.createTools ?? createAgentTools;
@@ -146,6 +171,7 @@ export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerato
   let subAgentSpawnCount = 0;
   const subAgentDepth = options.subAgentDepth ?? 0;
   const maxSubAgentSpawns = options.maxSubAgentSpawns ?? DEFAULT_MAX_SUB_AGENT_SPAWNS;
+  const activeSkillIds = new Set<string>();
 
   const spawnSubAgent =
     subAgentDepth === 0
@@ -222,24 +248,31 @@ export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerato
       : await loadRecentTextFilesContext({ workspaceRoot: options.workspaceRoot });
   const tools = createTools({
     ...options.toolServices,
+    activeSkillIds,
     plugins: options.plugins,
     spawnSubAgent: spawnSubAgentService,
     workspaceRoot: options.workspaceRoot,
   });
   const profileTools = selectProfileTools(options.profile, tools);
-  const result = streamText({
-    activeTools: options.profile.activeTools,
-    maxOutputTokens: options.profile.maxOutputTokens,
-    messages: options.messages,
-    model: options.modelProvider.getLanguageModel(options.profile.model),
-    stopWhen: options.profile.stopWhen,
-    system: composeAgentSystemPrompt({
+  const composeSystem = () =>
+    composeAgentSystemPrompt({
+      activeSkills: resolveActiveSkills(activeSkillIds),
       profileSystemPrompt: options.profile.systemPrompt,
       recentTextFilesContext,
       runtimeContext: options.runtimeContext,
       workspaceInstructions,
       workspaceStructureContext,
+    });
+  const result = streamText({
+    activeTools: options.profile.activeTools,
+    maxOutputTokens: options.profile.maxOutputTokens,
+    messages: options.messages,
+    model: options.modelProvider.getLanguageModel(options.profile.model),
+    prepareStep: () => ({
+      system: composeSystem(),
     }),
+    stopWhen: options.profile.stopWhen,
+    system: composeSystem(),
     temperature: options.profile.temperature,
     tools: profileTools,
   });

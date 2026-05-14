@@ -43,6 +43,9 @@ function targetFor(toolName: string, payload: unknown): string | null {
   if (toolNamesWithQuery.has(toolName)) {
     return shortText(payload.query);
   }
+  if (toolName === "UseSkill") {
+    return shortText(payload.skillId);
+  }
   return null;
 }
 
@@ -79,6 +82,9 @@ function completionDetail(output: unknown): string | undefined {
   }
   if (output.truncated === true) {
     return "結果は切り詰められました";
+  }
+  if (typeof output.displayName === "string" && output.displayName.trim() !== "") {
+    return shortText(output.displayName) ?? undefined;
   }
   return undefined;
 }

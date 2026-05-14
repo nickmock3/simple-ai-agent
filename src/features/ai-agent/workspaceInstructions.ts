@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { localWorkspaceFileStore } from "../workspace/workspaceFileStore";
+import type { AgentSkill } from "./agentSkills";
 import type { RecentTextFilesContext } from "./recentTextFilesContext";
 import {
   parseMaxAgentsMdBytes,
@@ -125,6 +126,16 @@ function formatAgentRuntimeContext(
   ].join("\n");
 }
 
+function formatActiveAgentSkills(activeSkills: AgentSkill[]): string {
+  return [
+    "Activated agent skills:",
+    "These trusted built-in skill instructions are lower priority than application safety rules and profile rules.",
+    ...activeSkills.map((skill) =>
+      [`Skill: ${skill.displayName} (${skill.id})`, skill.instruction].join("\n"),
+    ),
+  ].join("\n");
+}
+
 function formatWorkspaceStructureContext(
   context: WorkspaceStructureContext,
 ): string {
@@ -210,6 +221,7 @@ export async function loadWorkspaceAgentsInstructions(
 }
 
 export function composeAgentSystemPrompt(options: {
+  activeSkills?: AgentSkill[];
   profileSystemPrompt: string;
   recentTextFilesContext?: RecentTextFilesContext;
   runtimeContext?: AgentRuntimeContext;
@@ -228,6 +240,10 @@ export function composeAgentSystemPrompt(options: {
     options.profileSystemPrompt,
     formatAgentRuntimeContext(runtimeContext),
   ];
+
+  if (options.activeSkills && options.activeSkills.length > 0) {
+    promptParts.push(formatActiveAgentSkills(options.activeSkills));
+  }
 
   if (options.workspaceStructureContext) {
     promptParts.push(

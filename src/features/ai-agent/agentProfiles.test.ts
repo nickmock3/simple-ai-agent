@@ -31,6 +31,8 @@ describe("agent profiles", () => {
       "Glob",
       "Grep",
       "Search",
+      "ListSkills",
+      "UseSkill",
       "Edit",
       "Create",
       "CreateDirectory",
@@ -43,6 +45,8 @@ describe("agent profiles", () => {
   it("defines a read-only sub-agent profile that cannot spawn nested sub-agents", () => {
     expect(readOnlySubAgentProfile.activeTools).toEqual(["Read", "Glob", "Grep", "Search"]);
     expect(readOnlySubAgentProfile.activeTools).not.toContain("SpawnSubAgent");
+    expect(readOnlySubAgentProfile.activeTools).not.toContain("ListSkills");
+    expect(readOnlySubAgentProfile.activeTools).not.toContain("UseSkill");
     expect(readOnlySubAgentProfile.activeTools).not.toContain("Edit");
     expect(getSubAgentProfile("read-only-sub-agent")).toBe(readOnlySubAgentProfile);
     expect(getSubAgentProfile("missing")).toBeNull();
@@ -55,6 +59,8 @@ describe("agent profiles", () => {
     expect(searchSubAgentProfile.activeTools).not.toContain("CreateDirectory");
     expect(searchSubAgentProfile.activeTools).not.toContain("UpdatePlan");
     expect(searchSubAgentProfile.activeTools).not.toContain("SpawnSubAgent");
+    expect(searchSubAgentProfile.activeTools).not.toContain("ListSkills");
+    expect(searchSubAgentProfile.activeTools).not.toContain("UseSkill");
     expect(searchSubAgentProfile.systemPrompt).toContain("workspace search sub-agent");
     expect(searchSubAgentProfile.systemPrompt).toContain("Evidence");
     expect(searchSubAgentProfile.systemPrompt).toContain("Summary");
