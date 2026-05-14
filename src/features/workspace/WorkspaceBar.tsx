@@ -190,7 +190,7 @@ export function WorkspaceBar({
             <span>フォールバック用パス入力</span>
             <input
               aria-label="フォールバック用パス入力"
-              placeholder="/Users/ryo/project"
+              placeholder="/path/to/workspace"
               type="text"
             />
           </label>

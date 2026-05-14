@@ -42,7 +42,7 @@ describe("WorkspaceBar", () => {
 
   it("shows the selected workspace returned by the API", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ workspaceRoot: "/Users/ryo/project" }), {
+      new Response(JSON.stringify({ workspaceRoot: "/Users/example/project" }), {
         headers: { "content-type": "application/json" },
         status: 200,
       }),
@@ -52,7 +52,7 @@ describe("WorkspaceBar", () => {
     fireEvent.click(screen.getByRole("button", { name: "ワークスペースを開く" }));
 
     await waitFor(() => {
-      expect(screen.getByText("/Users/ryo/project")).toBeInTheDocument();
+      expect(screen.getByText("/Users/example/project")).toBeInTheDocument();
     });
   });
 
@@ -77,12 +77,12 @@ describe("WorkspaceBar", () => {
   });
 
   it("applies the new workspace template and refreshes the workspace view", async () => {
-    localStorage.setItem("simple-ai-agent:last-workspace-root", "/Users/ryo/project");
+    localStorage.setItem("simple-ai-agent:last-workspace-root", "/Users/example/project");
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
 
       if (url === "/api/workspace/validate" && init?.method === "POST") {
-        return new Response(JSON.stringify({ workspaceRoot: "/Users/ryo/project" }), {
+        return new Response(JSON.stringify({ workspaceRoot: "/Users/example/project" }), {
           headers: { "content-type": "application/json" },
           status: 200,
         });
@@ -94,7 +94,7 @@ describe("WorkspaceBar", () => {
             createdDirectories: ["notes", "tasks", "tasks/open", "tasks/done"],
             createdFiles: ["AGENTS.md"],
             skippedExisting: [],
-            workspaceRoot: "/Users/ryo/project",
+            workspaceRoot: "/Users/example/project",
           }),
           { headers: { "content-type": "application/json" }, status: 200 },
         );
@@ -134,7 +134,7 @@ describe("WorkspaceBar", () => {
 
     await renderApp();
 
-    await screen.findByText("/Users/ryo/project");
+    await screen.findByText("/Users/example/project");
     fireEvent.click(screen.getByRole("button", { name: "テンプレートを適用" }));
     fireEvent.click(await screen.findByRole("button", { name: "Basic workspace" }));
 
@@ -144,7 +144,7 @@ describe("WorkspaceBar", () => {
     expect(fetchSpy).toHaveBeenCalledWith("/api/workspace/template", {
       body: JSON.stringify({
         templateId: "built-in/basic-workspace",
-        workspaceRoot: "/Users/ryo/project",
+        workspaceRoot: "/Users/example/project",
       }),
       headers: { "Content-Type": "application/json" },
       method: "POST",
@@ -152,12 +152,12 @@ describe("WorkspaceBar", () => {
   });
 
   it("can start with an empty workspace without applying a template", async () => {
-    localStorage.setItem("simple-ai-agent:last-workspace-root", "/Users/ryo/project");
+    localStorage.setItem("simple-ai-agent:last-workspace-root", "/Users/example/project");
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
 
       if (url === "/api/workspace/validate" && init?.method === "POST") {
-        return new Response(JSON.stringify({ workspaceRoot: "/Users/ryo/project" }), {
+        return new Response(JSON.stringify({ workspaceRoot: "/Users/example/project" }), {
           headers: { "content-type": "application/json" },
           status: 200,
         });
@@ -185,7 +185,7 @@ describe("WorkspaceBar", () => {
 
     await renderApp();
 
-    await screen.findByText("/Users/ryo/project");
+    await screen.findByText("/Users/example/project");
     fireEvent.click(screen.getByRole("button", { name: "テンプレートを適用" }));
     fireEvent.click(await screen.findByRole("button", { name: "空のワークスペースとして開始" }));
 
@@ -196,12 +196,12 @@ describe("WorkspaceBar", () => {
   });
 
   it("shows user templates and previews planned items before applying", async () => {
-    localStorage.setItem("simple-ai-agent:last-workspace-root", "/Users/ryo/project");
+    localStorage.setItem("simple-ai-agent:last-workspace-root", "/Users/example/project");
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
 
       if (url === "/api/workspace/validate" && init?.method === "POST") {
-        return new Response(JSON.stringify({ workspaceRoot: "/Users/ryo/project" }), {
+        return new Response(JSON.stringify({ workspaceRoot: "/Users/example/project" }), {
           headers: { "content-type": "application/json" },
           status: 200,
         });
@@ -232,7 +232,7 @@ describe("WorkspaceBar", () => {
             createdDirectories: ["docs"],
             createdFiles: ["docs/plan.md"],
             skippedExisting: [],
-            workspaceRoot: "/Users/ryo/project",
+            workspaceRoot: "/Users/example/project",
           }),
           { headers: { "content-type": "application/json" }, status: 200 },
         );
@@ -253,7 +253,7 @@ describe("WorkspaceBar", () => {
 
     await renderApp();
 
-    await screen.findByText("/Users/ryo/project");
+    await screen.findByText("/Users/example/project");
     fireEvent.click(screen.getByRole("button", { name: "テンプレートを適用" }));
 
     expect(await screen.findByText("作成予定: docs")).toBeInTheDocument();
@@ -264,7 +264,7 @@ describe("WorkspaceBar", () => {
       expect(fetchSpy).toHaveBeenCalledWith("/api/workspace/template", {
         body: JSON.stringify({
           templateId: "project-notes",
-          workspaceRoot: "/Users/ryo/project",
+          workspaceRoot: "/Users/example/project",
         }),
         headers: { "Content-Type": "application/json" },
         method: "POST",

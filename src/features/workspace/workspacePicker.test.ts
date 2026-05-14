@@ -13,11 +13,11 @@ describe("createNativeMacOSDirectoryPicker", () => {
       return {
         exitCode: 0,
         stderr: "",
-        stdout: "/Users/ryo/project\n",
+        stdout: "/Users/example/project\n",
       };
     });
 
-    await expect(picker.selectDirectory()).resolves.toBe("/Users/ryo/project");
+    await expect(picker.selectDirectory()).resolves.toBe("/Users/example/project");
   });
 
   it("reports stderr when native selection fails", async () => {
