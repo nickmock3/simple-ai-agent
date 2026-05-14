@@ -187,6 +187,25 @@ describe("ChatPane", () => {
     });
   });
 
+  it("uses compact icon-only buttons for chat conversation actions", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ activeConversation: null, conversations: [], errors: [] }), {
+        headers: { "content-type": "application/json" },
+        status: 200,
+      }),
+    );
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    const historyButton = await screen.findByRole("button", { name: "会話履歴を開く" });
+    const newConversationButton = screen.getByRole("button", { name: "新規会話" });
+
+    for (const button of [historyButton, newConversationButton]) {
+      expect(button).toHaveClass("conversation-toolbar-action");
+      expect(button.querySelector("svg")).toBeInTheDocument();
+    }
+  });
+
   it("selects a conversation from the history modal and closes with Escape", async () => {
     const firstConversation = {
       createdAt: "2026-05-09T00:00:00.000Z",

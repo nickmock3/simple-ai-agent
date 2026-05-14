@@ -753,7 +753,7 @@ export function ChatPane({
         {paneLayoutResetControl}
         <button
           aria-label="会話履歴を開く"
-          className="icon-action"
+          className="icon-action conversation-toolbar-action"
           disabled={!workspaceRoot || isLoading}
           onClick={() => setIsHistoryOpen(true)}
           ref={historyTriggerRef}
@@ -762,7 +762,7 @@ export function ChatPane({
           <FaHistory aria-hidden="true" />
         </button>
         <button
-          className="icon-action"
+          className="icon-action conversation-toolbar-action"
           disabled={!workspaceRoot || isLoading}
           onClick={handleCreateConversation}
           type="button"
