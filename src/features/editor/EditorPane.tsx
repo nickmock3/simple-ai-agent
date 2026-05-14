@@ -440,7 +440,9 @@ export function EditorPane({
             );
           })}
         </div>
-      ) : null}
+      ) : (
+        <div className="editor-tabs editor-tabs-spacer" data-testid="editor-tabs-spacer" aria-hidden="true" />
+      )}
       <div className="editor-toolbar">
         <span className="opened-path">Plain Text</span>
         <button

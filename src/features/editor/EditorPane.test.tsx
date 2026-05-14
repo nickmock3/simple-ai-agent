@@ -103,6 +103,7 @@ describe("EditorPane", () => {
 
     expect(screen.queryByRole("tablist", { name: "開いているファイル" })).not.toBeInTheDocument();
     expect(screen.queryByText("ファイル未選択")).not.toBeInTheDocument();
+    expect(screen.getByTestId("editor-tabs-spacer")).toBeInTheDocument();
     expect(
       screen.getByText("ワークスペースを選択し、テキストファイルを開くとここで編集できます。"),
     ).toBeInTheDocument();
