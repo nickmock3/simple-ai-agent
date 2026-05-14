@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { FiEdit2, FiFilePlus, FiFolderPlus, FiSearch, FiTrash2, FiX } from "react-icons/fi";
+import { FiEdit2, FiFolderPlus, FiSearch, FiTrash2, FiX } from "react-icons/fi";
 import { z } from "zod";
 
 const fileTreeItemSchema = z.object({
@@ -485,7 +485,7 @@ export function FileTreePane({
             aria-label="ファイルを作成"
             onClick={() => openOperationForm("create-file")}
           >
-            <FiFilePlus aria-hidden="true" focusable="false" />
+            +
           </button>
           <button
             type="button"

@@ -252,9 +252,16 @@ describe("FileTreePane", () => {
     ]) {
       const button = screen.getByRole("button", { name: label });
       expect(button).toHaveClass("file-tree-toolbar-action");
-      expect(button.querySelector("svg")).toBeInTheDocument();
     }
 
+    expect(screen.getByRole("button", { name: "ファイルを作成" })).toHaveTextContent("+");
+    expect(screen.getByRole("button", { name: "フォルダを作成" }).querySelector("svg")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "選択中の項目名を変更" }).querySelector("svg"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "選択中の項目を削除" }).querySelector("svg"),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "選択中の項目名を変更" })).toHaveClass(
       "file-tree-rename-action",
     );
