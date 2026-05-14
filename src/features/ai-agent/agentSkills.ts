@@ -18,6 +18,27 @@ export const agentSkillMetadataSchema = agentSkillSchema.omit({
 
 export type AgentSkillMetadata = z.infer<typeof agentSkillMetadataSchema>;
 
+export type AgentSkillPluginContext = {
+  workspaceRoot: string;
+};
+
+export type AgentSkillPlugin = {
+  createSkills: (context: AgentSkillPluginContext) => AgentSkill[];
+  displayName: string;
+  id: string;
+  kind: "agent-skill";
+};
+
+export type AgentSkillRegistry = {
+  getSkill: (skillId: string) => AgentSkill | null;
+  listMetadata: () => AgentSkillMetadata[];
+};
+
+export type CreateAgentSkillRegistryOptions = {
+  plugins?: AgentSkillPlugin[];
+  workspaceRoot: string;
+};
+
 export const builtInAgentSkills = [
   {
     id: "focused-implementation",
@@ -40,15 +61,54 @@ const builtInAgentSkillsById = new Map<string, AgentSkill>(
   builtInAgentSkills.map((skill) => [skill.id, skill]),
 );
 
+function toAgentSkillMetadata(skill: AgentSkill): AgentSkillMetadata {
+  return agentSkillMetadataSchema.parse({
+    description: skill.description,
+    displayName: skill.displayName,
+    id: skill.id,
+    triggerHints: skill.triggerHints,
+  });
+}
+
+export function createAgentSkillRegistry(
+  options: CreateAgentSkillRegistryOptions,
+): AgentSkillRegistry {
+  const skillsById = new Map<string, AgentSkill>();
+  const builtInSkillIds = new Set<string>();
+
+  for (const skill of builtInAgentSkills) {
+    const parsedSkill = agentSkillSchema.parse(skill);
+    skillsById.set(parsedSkill.id, parsedSkill);
+    builtInSkillIds.add(parsedSkill.id);
+  }
+
+  for (const plugin of options.plugins ?? []) {
+    const pluginSkills = plugin.createSkills({ workspaceRoot: options.workspaceRoot });
+    for (const pluginSkill of pluginSkills) {
+      const parsedSkill = agentSkillSchema.parse(pluginSkill);
+      if (builtInSkillIds.has(parsedSkill.id)) {
+        throw new Error(
+          `AgentSkillPlugin "${plugin.id}" skill "${parsedSkill.id}" collides with built-in skill "${parsedSkill.id}".`,
+        );
+      }
+      if (skillsById.has(parsedSkill.id)) {
+        throw new Error(
+          `AgentSkillPlugin "${plugin.id}" registered duplicate skill "${parsedSkill.id}".`,
+        );
+      }
+      skillsById.set(parsedSkill.id, parsedSkill);
+    }
+  }
+
+  return {
+    getSkill: (skillId: string): AgentSkill | null => skillsById.get(skillId) ?? null,
+    listMetadata: (): AgentSkillMetadata[] =>
+      Array.from(skillsById.values(), (skill) => toAgentSkillMetadata(skill)),
+  };
+}
+
 export function listAgentSkillMetadata(): AgentSkillMetadata[] {
-  return builtInAgentSkills.map((skill) =>
-    agentSkillMetadataSchema.parse({
-      description: skill.description,
-      displayName: skill.displayName,
-      id: skill.id,
-      triggerHints: skill.triggerHints,
-    }),
-  );
+  return builtInAgentSkills.map((skill) => toAgentSkillMetadata(skill));
 }
 
 export function getAgentSkill(skillId: string): AgentSkill | null {

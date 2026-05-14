@@ -113,6 +113,7 @@ describe("repository documentation", () => {
       "検索ストア境界",
       "LLM providerとAPIキー管理",
       "AgentProfileとsystem prompt優先順",
+      "AgentSkillPlugin",
       "AgentToolPlugin",
       "AI編集承認フロー",
       "UIルーティングと主要ページ",

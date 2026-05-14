@@ -467,6 +467,56 @@ describe("runAgentLoop", () => {
     });
   });
 
+  it("adds activated plugin skill instructions to later AI SDK steps", async () => {
+    const streamText = vi.fn().mockReturnValue({
+      fullStream: (async function* () {
+        yield { finishReason: "stop", totalUsage: { totalTokens: 1 }, type: "finish" };
+      })(),
+    });
+
+    for await (const _event of runAgentLoop({
+      messages: [{ content: "Use a plugin skill", role: "user" }],
+      modelProvider: { getLanguageModel: vi.fn().mockReturnValue({}) },
+      profile: mainAgentProfile,
+      skillPlugins: [
+        {
+          createSkills: () => [
+            {
+              id: "project-review",
+              displayName: "Project review",
+              description: "Use project review conventions.",
+              instruction: "Project review private instructions.",
+              requiredTools: ["ImaginaryTool"],
+            },
+          ],
+          displayName: "Project skills",
+          id: "project",
+          kind: "agent-skill",
+        },
+      ],
+      streamText,
+      workspaceRoot: "/tmp/workspace",
+    })) {
+      // drain stream
+    }
+
+    const firstCallOptions = streamText.mock.calls[0]?.[0];
+    await firstCallOptions.tools.UseSkill.execute({ skillId: "project-review" }, {} as never);
+
+    const prepared = await firstCallOptions.prepareStep({
+      experimental_context: undefined,
+      messages: [],
+      model: {},
+      stepNumber: 1,
+      steps: [],
+    });
+
+    expect(prepared.system).toContain("Activated agent skills:");
+    expect(prepared.system).toContain("Project review private instructions.");
+    expect(streamText.mock.calls[0]?.[0]?.activeTools).toEqual(mainAgentProfile.activeTools);
+    expect(streamText.mock.calls[0]?.[0]?.tools).not.toHaveProperty("ImaginaryTool");
+  });
+
   it("throws when activeTools includes a tool that does not exist", async () => {
     const drainLoop = async () => {
       for await (const _event of runAgentLoop({

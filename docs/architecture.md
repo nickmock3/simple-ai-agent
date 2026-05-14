@@ -10,7 +10,7 @@
 - ワークスペース操作: `src/features/workspace/` がパス検証、ファイルストア、検索ストア、テンプレート、ワークスペース選択を担当します。
 - エディター: `src/features/editor/` がCodeMirror表示、読み込み、保存APIを担当します。
 - AIチャット: `src/features/ai-chat/` が会話API、履歴JSON、ツール活動表示、編集案Apply/Rejectを担当します。
-- AIエージェント: `src/features/ai-agent/` がLLM provider、AgentProfile、AgentToolPlugin、`runAgentLoop`、system prompt合成、APIキー解決を担当します。
+- AIエージェント: `src/features/ai-agent/` がLLM provider、AgentProfile、AgentSkillPlugin、AgentToolPlugin、`runAgentLoop`、system prompt合成、APIキー解決を担当します。
 - AI検索ツール入力: `src/features/ai-tools/ripgrepTools.ts` がRead/Glob/Grep/SearchのZod schemaとRead実装を持ちます。
 
 データフローの中心は、クライアントが`/api/agent/chat`へチャット本文、ワークスペースルート、許可済みmodel selectionを送り、サーバー側で`runAgentLoop`がVercel AI SDKの`streamText`、選択済みprofile、選択済みtoolsを使う流れです。
@@ -87,11 +87,20 @@ system promptは`src/features/ai-agent/workspaceInstructions.ts`の`composeAgent
 1. アプリ固定の安全・操作ルール
 2. AgentProfileのsystem prompt
 3. 実行日時context
-4. キャッシュ済みワークスペース構造context
-5. ワークスペース直下`AGENTS.md`
-6. 最近更新されたテキストファイルcontext
+4. 有効化済みAgentSkillの追加指示
+5. キャッシュ済みワークスペース構造context
+6. ワークスペース直下`AGENTS.md`
+7. 最近更新されたテキストファイルcontext
 
 `AGENTS.md`はワークスペース固有の追加指示ですが、固定の安全ルールより低い優先度です。AGENTS.mdでは安全ルールやtool権限を緩和できません。ファイル境界、承認制編集、APIキー秘匿、tool件数制限、profileの`activeTools`はクライアント入力や`AGENTS.md`で上書きできません。
+
+## AgentSkillPlugin
+
+AgentSkillPluginは`src/features/ai-agent/agentSkills.ts`で定義されています。`AgentSkillPlugin`は`kind: "agent-skill"`、`id`、`displayName`、`createSkills(context)`を持ち、`createAgentSkillRegistry`で組み込みSkillと合成されます。`AgentSkillPluginContext`はMVPでは`workspaceRoot`だけを含み、ファイル読み書きserviceや外部通信serviceは渡しません。
+
+派生プロジェクト固有の作業手順やドメイン知識を追加する場合は、信頼済みローカルコードでpluginを定義し、`runAgentLoop`へ`skillPlugins`として明示的に渡します。pluginが返すSkillは組み込みSkillと同じZod schemaで検証され、組み込みSkillや他pluginのSkill IDと衝突した場合はエラーになります。
+
+plugin Skillは`ListSkills`と`UseSkill`から組み込みSkillと同じ一覧・有効化経路で扱われます。ただし、Skillはsystem promptへ合成する追加指示であり、AI toolの登録、tool権限追加、任意コード実行には使いません。`requiredTools`は権限拡張に使わず、実際にVercel AI SDKへ渡すtoolはAgentProfileの`activeTools`で選ばれたものだけです。`ListSkills`と`UseSkill`の返却値にはSkill本文全文を含めません。
 
 ## AgentToolPlugin
 
@@ -156,6 +165,7 @@ AI toolは直接ファイルを書きません。派生プロジェクトで自�
 - 環境変数名と読み込み: `src/features/ai-agent/runtimeEnv.ts`。
 - APIキー保存先やservice/account名: `src/features/ai-agent/llmSecretStore.ts`。
 - AgentProfile、system prompt、許可tool、サブエージェント構成: `src/features/ai-agent/agentProfiles.ts`。
+- AgentSkillPluginとSkill構成: `src/features/ai-agent/agentSkills.ts`。
 - AgentToolPluginとcore tool構成: `src/features/ai-agent/agentTools.ts`。
 - 編集案のdiff、衝突判定、Apply/Reject: `src/features/ai-chat/editProposalService.ts`。
 
@@ -176,7 +186,7 @@ AI toolは直接ファイルを書きません。派生プロジェクトで自�
 - OpenAI、DeepSeek、Gemini、AnthropicなどのAPIキー本文はサーバー側だけで扱います。
 - APIキー本文をクライアント、localStorage、会話履歴、ワークスペース内ファイルへ保存しません。
 - `AGENTS.md`やチャット入力からsystem prompt優先順、tool権限、ワークスペース境界、承認制編集、APIキー秘匿を緩和しません。
+- AgentSkillPluginはSkill IDを組み込みSkillや他pluginのSkillと衝突させません。
 - AgentToolPluginはcore tool名や既存tool名と衝突させません。
 - LLM provider/model selectionはサーバー側で許可済み一覧とAPIキー状態を確認します。
 - JSON履歴やAPIリクエスト、AI tool入力はZodで検証します。
-

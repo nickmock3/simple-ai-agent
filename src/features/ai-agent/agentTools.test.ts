@@ -139,6 +139,51 @@ describe("AI SDK agent tools", () => {
     ).rejects.toThrow(/Unknown skill/);
   });
 
+  it("lists and activates plugin skills through the same skill registry", async () => {
+    const activeSkillIds = new Set<string>();
+    const tools = createAgentTools({
+      activeSkillIds,
+      skillPlugins: [
+        {
+          createSkills: () => [
+            {
+              id: "project-review",
+              displayName: "Project review",
+              description: "Use project review conventions.",
+              instruction: "Project review private instructions.",
+              requiredTools: ["Read"],
+            },
+          ],
+          displayName: "Project skills",
+          id: "project",
+          kind: "agent-skill",
+        },
+      ],
+      workspaceRoot: "/tmp/workspace",
+    });
+
+    const listOutput = await Promise.resolve(tools.ListSkills.execute?.({}, {} as never));
+    expect(listOutput).toEqual({
+      skills: expect.arrayContaining([
+        expect.objectContaining({
+          description: "Use project review conventions.",
+          displayName: "Project review",
+          id: "project-review",
+        }),
+      ]),
+    });
+    expect(JSON.stringify(listOutput)).not.toContain("Project review private instructions.");
+
+    await expect(
+      Promise.resolve(tools.UseSkill.execute?.({ skillId: "project-review" }, {} as never)),
+    ).resolves.toEqual({
+      displayName: "Project review",
+      skillId: "project-review",
+      status: "activated",
+    });
+    expect([...activeSkillIds]).toEqual(["project-review"]);
+  });
+
   it("delegates tool execution to local services with the active workspace root", async () => {
     const readWorkspaceFile = vi.fn().mockResolvedValue({ content: "hello", path: "a.txt" });
     const workspaceSearchStore = {

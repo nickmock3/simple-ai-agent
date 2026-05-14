@@ -7,7 +7,12 @@ import {
   type SpawnSubAgentToolInput,
   type SpawnSubAgentToolOutput,
 } from "./agentTools";
-import { getAgentSkill, type AgentSkill } from "./agentSkills";
+import {
+  createAgentSkillRegistry,
+  type AgentSkill,
+  type AgentSkillPlugin,
+  type AgentSkillRegistry,
+} from "./agentSkills";
 import {
   getSubAgentProfile,
   selectProfileTools,
@@ -78,6 +83,7 @@ export type RunAgentLoopOptions = {
   messages: ModelMessage[];
   modelProvider: ModelProvider;
   plugins?: AgentToolPlugin[];
+  skillPlugins?: AgentSkillPlugin[];
   profile: AgentProfile;
   runtimeContext?: AgentRuntimeContext;
   streamText?: StreamTextFunction;
@@ -148,10 +154,13 @@ function createSubAgentMessages(input: SpawnSubAgentToolInput): ModelMessage[] {
   ];
 }
 
-function resolveActiveSkills(activeSkillIds: Set<string>): AgentSkill[] {
+function resolveActiveSkills(
+  activeSkillIds: Set<string>,
+  skillRegistry: AgentSkillRegistry,
+): AgentSkill[] {
   const activeSkills: AgentSkill[] = [];
   for (const skillId of activeSkillIds) {
-    const skill = getAgentSkill(skillId);
+    const skill = skillRegistry.getSkill(skillId);
     if (skill) {
       activeSkills.push(skill);
     }
@@ -172,6 +181,10 @@ export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerato
   const subAgentDepth = options.subAgentDepth ?? 0;
   const maxSubAgentSpawns = options.maxSubAgentSpawns ?? DEFAULT_MAX_SUB_AGENT_SPAWNS;
   const activeSkillIds = new Set<string>();
+  const skillRegistry = createAgentSkillRegistry({
+    plugins: options.skillPlugins,
+    workspaceRoot: options.workspaceRoot,
+  });
 
   const spawnSubAgent =
     subAgentDepth === 0
@@ -204,6 +217,7 @@ export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerato
               messages: createSubAgentMessages(input),
               modelProvider: options.modelProvider,
               plugins: options.plugins,
+              skillPlugins: options.skillPlugins,
               profile: {
                 ...profile,
                 model: options.profile.model,
@@ -250,13 +264,15 @@ export async function* runAgentLoop(options: RunAgentLoopOptions): AsyncGenerato
     ...options.toolServices,
     activeSkillIds,
     plugins: options.plugins,
+    skillPlugins: options.skillPlugins,
+    skillRegistry,
     spawnSubAgent: spawnSubAgentService,
     workspaceRoot: options.workspaceRoot,
   });
   const profileTools = selectProfileTools(options.profile, tools);
   const composeSystem = () =>
     composeAgentSystemPrompt({
-      activeSkills: resolveActiveSkills(activeSkillIds),
+      activeSkills: resolveActiveSkills(activeSkillIds, skillRegistry),
       profileSystemPrompt: options.profile.systemPrompt,
       recentTextFilesContext,
       runtimeContext: options.runtimeContext,

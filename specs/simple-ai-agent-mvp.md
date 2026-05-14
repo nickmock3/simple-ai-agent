@@ -479,10 +479,10 @@ type AgentSkill = {
 
 Skillのルール:
 
-- Skill定義はサーバー側の信頼済み設定境界に置く。クライアント入力、チャット履歴、ワークスペース直下`AGENTS.md`から任意のSkill定義を注入できない。
-- MVPでは組み込みSkillのみを扱う。ワークスペース内の`.skills/`や外部パッケージからのSkill自動探索は対象外とする。
+- Skill定義はサーバー側の信頼済み設定境界に置く。組み込みSkillと、ローカルプロジェクト内の信頼済み`AgentSkillPlugin`から明示的に渡されたSkillを扱う。クライアント入力、チャット履歴、ワークスペース直下`AGENTS.md`から任意のSkill定義を注入できない。
+- ワークスペース内の`.skills/`や外部パッケージからのSkill自動探索は対象外とする。
 - `ListSkills`は利用可能なSkillの`id`、`displayName`、`description`、必要に応じて短い`triggerHints`だけを返す。`instruction`全文は返さない。
-- `UseSkill`は`skillId`をZodで検証し、存在する組み込みSkillだけを有効化する。
+- `UseSkill`は`skillId`をZodで検証し、Skill registryに存在する組み込みSkillまたはplugin Skillだけを有効化する。
 - `UseSkill`実行後、同じチャットリクエスト内の次のAI SDKステップから、有効化済みSkillの`instruction`をsystem promptへ合成する。
 - `UseSkill`はSkillの有効化イベントをtool結果として返すが、Skill本文全文をチャット履歴へ保存しない。会話履歴には必要に応じて`skillId`、有効化時刻、表示名などの軽量メタデータだけを保存する。
 - 同じSkillが複数回指定された場合は重複してsystem promptへ追加しない。
@@ -591,7 +591,7 @@ createAgentTools
 
 ### AgentSkillPlugin
 
-将来、組み込みSkillとは別に、ローカルプロジェクト内の信頼済みpluginから`AgentSkill`を追加できるようにする。
+組み込みSkillとは別に、ローカルプロジェクト内の信頼済みpluginから`AgentSkill`を追加できるようにする。
 
 このプラグイン種別は`AgentSkillPlugin`と呼び、Skill定義だけを追加する。`AgentSkillPlugin`はAI toolを登録せず、任意コード実行やtool権限追加の仕組みとして扱わない。
 

@@ -129,7 +129,7 @@ function formatAgentRuntimeContext(
 function formatActiveAgentSkills(activeSkills: AgentSkill[]): string {
   return [
     "Activated agent skills:",
-    "These trusted built-in skill instructions are lower priority than application safety rules and profile rules.",
+    "These trusted skill instructions are lower priority than application safety rules and profile rules.",
     ...activeSkills.map((skill) =>
       [`Skill: ${skill.displayName} (${skill.id})`, skill.instruction].join("\n"),
     ),

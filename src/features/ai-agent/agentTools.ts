@@ -27,7 +27,12 @@ import {
   localWorkspaceSearchStore,
   type WorkspaceSearchStore,
 } from "../workspace/workspaceSearchStore";
-import { getAgentSkill, listAgentSkillMetadata } from "./agentSkills";
+import {
+  createAgentSkillRegistry,
+  type AgentSkillMetadata,
+  type AgentSkillPlugin,
+  type AgentSkillRegistry,
+} from "./agentSkills";
 
 export const editToolInputSchema = z.object({
   path: z.string().min(1),
@@ -70,7 +75,7 @@ export type UpdatePlanToolInput = z.infer<typeof updatePlanToolInputSchema>;
 export type UpdatePlanToolOutput = { items: PlanItem[] };
 export type SpawnSubAgentToolInput = z.infer<typeof spawnSubAgentToolInputSchema>;
 export type UseSkillToolInput = z.infer<typeof useSkillToolInputSchema>;
-export type ListSkillsToolOutput = { skills: ReturnType<typeof listAgentSkillMetadata> };
+export type ListSkillsToolOutput = { skills: AgentSkillMetadata[] };
 export type UseSkillToolOutput = {
   displayName: string;
   skillId: string;
@@ -108,6 +113,8 @@ export type AgentToolPlugin = {
 export type CreateAgentToolsOptions = AgentToolServices & {
   activeSkillIds?: Set<string>;
   plugins?: AgentToolPlugin[];
+  skillPlugins?: AgentSkillPlugin[];
+  skillRegistry?: AgentSkillRegistry;
   workspaceRoot: string;
 };
 
@@ -150,6 +157,7 @@ function resolveAgentToolServices(options: AgentToolServices): ResolvedAgentTool
 
 export function createCoreAgentTools(options: {
   activeSkillIds?: Set<string>;
+  skillRegistry: AgentSkillRegistry;
   services: ResolvedAgentToolServices;
   workspaceRoot: string;
 }): ToolSet {
@@ -190,19 +198,19 @@ export function createCoreAgentTools(options: {
     }),
     ListSkills: tool({
       description:
-        "List trusted built-in agent skills that can add focused instructions for the current run. Returns metadata only, not full skill instructions.",
+        "List trusted agent skills that can add focused instructions for the current run. Returns metadata only, not full skill instructions.",
       inputSchema: z.object({}),
       execute: (): ListSkillsToolOutput => ({
-        skills: listAgentSkillMetadata(),
+        skills: options.skillRegistry.listMetadata(),
       }),
     }),
     UseSkill: tool({
       description:
-        "Activate one trusted built-in agent skill for the current run. This only affects future system prompt instructions and does not grant tools or write files.",
+        "Activate one trusted agent skill for the current run. This only affects future system prompt instructions and does not grant tools or write files.",
       inputSchema: useSkillToolInputSchema,
       execute: async (input): Promise<UseSkillToolOutput> => {
         const parsedInput = useSkillToolInputSchema.parse(input);
-        const skill = getAgentSkill(parsedInput.skillId);
+        const skill = options.skillRegistry.getSkill(parsedInput.skillId);
         if (!skill) {
           throw new Error(`Unknown skill: ${parsedInput.skillId}`);
         }
@@ -290,12 +298,19 @@ export function composeAgentTools(options: {
 
 export function createAgentTools(options: CreateAgentToolsOptions): ToolSet {
   const services = resolveAgentToolServices(options);
+  const skillRegistry =
+    options.skillRegistry ??
+    createAgentSkillRegistry({
+      plugins: options.skillPlugins,
+      workspaceRoot: options.workspaceRoot,
+    });
   const pluginContext: AgentToolPluginContext = {
     ...services,
     workspaceRoot: options.workspaceRoot,
   };
   const coreTools = createCoreAgentTools({
     activeSkillIds: options.activeSkillIds,
+    skillRegistry,
     services,
     workspaceRoot: options.workspaceRoot,
   });
