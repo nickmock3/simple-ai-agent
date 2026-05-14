@@ -750,9 +750,6 @@ export function TemplatesPage() {
             <p className="templates-empty">{emptyTemplateNotice(currentTemplate)}</p>
           )}
 
-          {validationIssues.length > 0 && currentTemplate ? (
-            <p className="templates-validation-summary">テンプレートの内容を確認してください。</p>
-          ) : null}
         </section>
       </div>
     </section>

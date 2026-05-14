@@ -48,6 +48,63 @@ test("routes between editor and settings as full pages", async ({ page }) => {
   await expect(page.getByRole("region", { name: "エディターワークスペース" })).toBeVisible();
 });
 
+test("keeps the templates page list compact and avoids duplicate validation text", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/api/workspace/templates**", async (route) => {
+    await route.fulfill({
+      contentType: "application/json",
+      json: {
+        templates: [
+          {
+            id: "template-layout-check",
+            items: [
+              { content: "hello", kind: "file", path: "AGENTS.md" },
+              { kind: "directory", path: "notes" },
+              { kind: "directory", path: ".invalid" },
+              { kind: "directory", path: "tasks/open" },
+              { kind: "directory", path: "tasks/done" },
+            ],
+            name: "Layout check",
+            source: "user",
+          },
+        ],
+      },
+    });
+  });
+
+  await page.goto("/templates");
+  await page.waitForFunction(() => window.__SIMPLE_AI_AGENT_HYDRATED__ === true);
+  await expect(page.getByRole("region", { name: "テンプレート管理" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Layout check" })).toBeVisible();
+
+  const layoutMetrics = await page.evaluate(() => {
+    const listPanel = document.querySelector(".templates-list-panel");
+    const listButton = document.querySelector(".template-list-button");
+    const entries = document.querySelector(".templates-entries");
+    const thirdItem = document.querySelectorAll(".template-item")[2];
+
+    for (const element of [listPanel, listButton, entries, thirdItem]) {
+      if (!(element instanceof HTMLElement)) {
+        throw new Error("Missing templates page element");
+      }
+    }
+
+    return {
+      entriesLeft: entries.getBoundingClientRect().left,
+      listButtonHeight: listButton.getBoundingClientRect().height,
+      listPanelHeight: listPanel.getBoundingClientRect().height,
+      thirdItemLeft: thirdItem.getBoundingClientRect().left,
+    };
+  });
+
+  expect(layoutMetrics.listButtonHeight).toBeLessThan(96);
+  expect(layoutMetrics.listPanelHeight).toBeGreaterThan(layoutMetrics.listButtonHeight * 3);
+  expect(layoutMetrics.thirdItemLeft).toBeGreaterThanOrEqual(layoutMetrics.entriesLeft);
+  await expect(page.locator(".templates-validation-summary")).toHaveCount(0);
+});
+
 test("uses a light IDE chrome with a dark editor surface", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await gotoEditor(page);

@@ -1081,7 +1081,9 @@ button {
 
 .templates-list {
   display: grid;
+  align-content: start;
   gap: 8px;
+  grid-auto-rows: max-content;
   min-height: 0;
   padding: 12px;
 }
@@ -1134,8 +1136,8 @@ button {
 }
 
 .templates-editor-panel {
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
 }
 
 .templates-editor-heading {
@@ -1163,6 +1165,7 @@ button {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 270px;
   gap: 12px;
+  align-content: start;
   min-height: 0;
   padding: 12px;
 }
