@@ -13,7 +13,7 @@ import {
 } from "react";
 import { FiEdit3, FiFolder, FiSettings } from "react-icons/fi";
 import { FaUndo } from "react-icons/fa";
-import { Link, Outlet } from "@tanstack/react-router";
+import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { ChatPane, type AppliedEditProposal } from "../features/ai-chat/ChatPane";
 import { EditorPane } from "../features/editor/EditorPane";
 import { FileTreePane } from "../features/file-tree/FileTreePane";
@@ -515,6 +515,9 @@ type AppShellProps = {
 };
 
 function AppShell({ onTemplateApplied, onWorkspaceSelected, workspaceRoot }: AppShellProps) {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const showWorkspaceBar = pathname === "/editor";
+
   return (
     <main className="app-shell" aria-label="シンプルAIエージェント">
       <nav className="app-sidebar" aria-label="画面切り替え">
@@ -551,11 +554,13 @@ function AppShell({ onTemplateApplied, onWorkspaceSelected, workspaceRoot }: App
         </Link>
       </nav>
       <div className="app-main-area">
-        <WorkspaceBar
-          workspaceRoot={workspaceRoot}
-          onTemplateApplied={onTemplateApplied}
-          onWorkspaceSelected={onWorkspaceSelected}
-        />
+        {showWorkspaceBar ? (
+          <WorkspaceBar
+            workspaceRoot={workspaceRoot}
+            onTemplateApplied={onTemplateApplied}
+            onWorkspaceSelected={onWorkspaceSelected}
+          />
+        ) : null}
         <div className="app-view-stack">
           <Outlet />
         </div>

@@ -444,6 +444,8 @@ describe("App", () => {
 
     expect(screen.getByRole("link", { name: "設定ページ" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("region", { name: "設定" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "ワークスペースを開く" })).not.toBeInTheDocument();
+    expect(screen.queryByText("workspace none")).not.toBeInTheDocument();
     expect(screen.queryByRole("complementary", { name: "ファイルツリー" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "テキストエディター" })).not.toBeInTheDocument();
     expect(screen.queryByRole("complementary", { name: "AIチャット" })).not.toBeInTheDocument();
@@ -526,6 +528,8 @@ describe("App", () => {
       );
     });
     expect(screen.queryByRole("region", { name: "エディターワークスペース" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "ワークスペースを開く" })).not.toBeInTheDocument();
+    expect(screen.queryByText("workspace none")).not.toBeInTheDocument();
     expect(await screen.findByRole("region", { name: "テンプレート管理" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Basic workspace" })).toBeInTheDocument();
     expect(screen.getByText("アプリ内定義")).toBeInTheDocument();
