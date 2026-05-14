@@ -47,7 +47,7 @@
 - ブラウザ/e2eテスト: Playwright
 - 検索バックエンド: 検索ストア境界越しのローカル`ripgrep`
 - AI SDK: Vercel AI SDK
-- AIプロバイダー: Vercel AI SDKの`@ai-sdk/deepseek`、`@ai-sdk/openai`、`@ai-sdk/google`
+- AIプロバイダー: Vercel AI SDKの`@ai-sdk/deepseek`、`@ai-sdk/openai`、`@ai-sdk/google`、`@ai-sdk/anthropic`
 
 ## ワークスペース選択
 
@@ -223,7 +223,7 @@ AIエージェントはサーバー上で実行する。クライアントへAPI
 
 AI呼び出し、ストリーミング、ツール呼び出しはVercel AI SDKを使って実装する。
 
-LLMプロバイダーはOpenAI、DeepSeek、Geminiを切り替えられるようにする。APIキーはサーバー側だけで扱い、クライアントへ渡してはならない。クライアントから送信できるのは、サーバーが許可した`providerId`と`modelId`、および設定ページから保存・削除するためのAPIキー入力値のみとする。
+LLMプロバイダーはOpenAI、DeepSeek、Gemini、Anthropicを切り替えられるようにする。APIキーはサーバー側だけで扱い、クライアントへ渡してはならない。クライアントから送信できるのは、サーバーが許可した`providerId`と`modelId`、および設定ページから保存・削除するためのAPIキー入力値のみとする。
 
 環境変数の読み込みはサーバー起動時またはAPIハンドラー生成時の小さな設定読み込み境界に集約する。LLMプロバイダー生成、モデル選択、利用可能モデル一覧の判定では`process.env`や`NodeJS.ProcessEnv`を直接扱わず、読み込み済みのアプリ設定オブジェクトとシークレットストア境界を注入して使う。
 
@@ -238,7 +238,7 @@ APIキー解決の優先順位:
 `LlmSecretStore`は少なくとも以下の操作を提供する。
 
 ```ts
-type LlmSecretProviderId = "openai" | "deepseek" | "gemini";
+type LlmSecretProviderId = "openai" | "deepseek" | "gemini" | "anthropic";
 
 type LlmSecretStatus = {
   providerId: LlmSecretProviderId;
@@ -282,7 +282,7 @@ export type ModelProvider = {
 LLMプロバイダープラグインの最小イメージ:
 
 ```ts
-type LlmProviderId = "openai" | "deepseek" | "gemini";
+type LlmProviderId = "openai" | "deepseek" | "gemini" | "anthropic";
 
 type LlmModelDefinition = {
   id: string;
@@ -317,6 +317,11 @@ type LlmProviderPlugin = {
   - APIキー: `GOOGLE_GENERATIVE_AI_API_KEY`
   - base URL: `SIMPLE_AI_AGENT_GEMINI_BASE_URL`
   - モデル: `gemini-3.1-flash-lite`
+- `anthropic`
+  - provider package: `@ai-sdk/anthropic`
+  - APIキー: `ANTHROPIC_API_KEY`
+  - base URL: `SIMPLE_AI_AGENT_ANTHROPIC_BASE_URL`
+  - モデル: `claude-sonnet-4-5`
 
 モデルIDは各AI SDK providerに渡す値として扱う。実装時点のproviderが要求する正式なモデルIDと異なる場合は、仕様・タスクを更新して実装と一致させる。
 
@@ -336,14 +341,14 @@ SIMPLE_AI_AGENT_DEFAULT_MODEL=deepseek-v4-pro
 - ツール実行を伴うエージェントでは、`supportsTools: true`のモデルだけを選択可能にする。
 - 未知の`providerId`、未知の`modelId`、必要なAPIキー不足は明確なエラーにする。
 - `runAgentLoop`はプロバイダー固有の分岐を持たない。
-- DeepSeek、OpenAI、Gemini固有の設定は、それぞれのLLMプロバイダープラグインに閉じ込める。
+- DeepSeek、OpenAI、Gemini、Anthropic固有の設定は、それぞれのLLMプロバイダープラグインに閉じ込める。
 - 会話履歴には必要に応じて`providerId`と`modelId`を保存してよいが、APIキーやbase URLなどのシークレットは保存しない。
 
 チャットAPIは、任意のモデル選択を受け取れるようにする。
 
 ```ts
 type ChatModelSelection = {
-  providerId: "openai" | "deepseek" | "gemini";
+  providerId: "openai" | "deepseek" | "gemini" | "anthropic";
   modelId: string;
 };
 ```
@@ -779,6 +784,7 @@ Playwrightで以下をテストする。
 - `@ai-sdk/deepseek`
 - `@ai-sdk/openai`
 - `@ai-sdk/google`
+- `@ai-sdk/anthropic`
 
 任意設定:
 
@@ -791,6 +797,7 @@ SIMPLE_AI_AGENT_DEFAULT_MODEL=deepseek-v4-pro
 SIMPLE_AI_AGENT_DEEPSEEK_BASE_URL=https://api.deepseek.com
 SIMPLE_AI_AGENT_OPENAI_BASE_URL=
 SIMPLE_AI_AGENT_GEMINI_BASE_URL=
+SIMPLE_AI_AGENT_ANTHROPIC_BASE_URL=
 ```
 
 LLMプロバイダーごとのAPIキー:
@@ -799,6 +806,7 @@ LLMプロバイダーごとのAPIキー:
 DEEPSEEK_API_KEY=...
 OPENAI_API_KEY=...
 GOOGLE_GENERATIVE_AI_API_KEY=...
+ANTHROPIC_API_KEY=...
 ```
 
 使用するモデルは、サーバー側の既定設定またはUIからの許可済みモデル選択で変更できる。既定のメインエージェントモデルは`deepseek-v4-pro`。
