@@ -98,4 +98,39 @@ describe("repository documentation", () => {
     expect(combinedDocs).not.toContain("/Users/");
     expect(combinedDocs).not.toContain("C:\\Users\\");
   });
+
+  it("documents architecture boundaries for derived projects", async () => {
+    const [readme, architecture] = await Promise.all([
+      readText("README.md"),
+      readText("docs/architecture.md"),
+    ]);
+
+    expect(readme).toContain("docs/architecture.md");
+
+    for (const requiredPhrase of [
+      "全体構成",
+      "ワークスペースとファイルストア境界",
+      "検索ストア境界",
+      "LLM providerとAPIキー管理",
+      "AgentProfileとsystem prompt優先順",
+      "AgentToolPlugin",
+      "AI編集承認フロー",
+      "UIルーティングと主要ページ",
+      "派生プロジェクトで変更しやすい箇所",
+      "変更時に壊してはいけない安全制約",
+      "src/features/workspace/workspaceFileStore.ts",
+      "src/features/workspace/workspaceSearchStore.ts",
+      "src/features/ai-agent/modelProvider.ts",
+      "src/features/ai-agent/agentProfiles.ts",
+      "src/features/ai-agent/agentTools.ts",
+      "src/features/ai-chat/editProposalService.ts",
+      "AGENTS.mdでは安全ルールやtool権限を緩和できません",
+      "APIキー本文をクライアント、localStorage、会話履歴、ワークスペース内ファイルへ保存しません",
+      "bun run test",
+    ]) {
+      expect(architecture).toContain(requiredPhrase);
+    }
+
+    expect(architecture).toContain("```mermaid");
+  });
 });
