@@ -589,6 +589,53 @@ createAgentTools
 
 `AgentProfile.activeTools`は、コアツールだけでなく有効な`AgentToolPlugin`が提供するツール名も扱えるようにする。存在しないツール名が指定された場合は、黙って無視せず、開発時に原因が分かるエラーとして扱う。
 
+### AgentSkillPlugin
+
+将来、組み込みSkillとは別に、ローカルプロジェクト内の信頼済みpluginから`AgentSkill`を追加できるようにする。
+
+このプラグイン種別は`AgentSkillPlugin`と呼び、Skill定義だけを追加する。`AgentSkillPlugin`はAI toolを登録せず、任意コード実行やtool権限追加の仕組みとして扱わない。
+
+最小の型イメージ:
+
+```ts
+type AgentSkillPlugin = {
+  kind: "agent-skill";
+  id: string;
+  displayName: string;
+  createSkills(context: AgentSkillPluginContext): AgentSkill[];
+};
+```
+
+`AgentSkillPlugin`のルール:
+
+- pluginはローカルプロジェクト内の信頼済みコードとして扱う。外部パッケージやワークスペース内任意ファイルからの自動探索はMVP範囲外とする。
+- pluginが返すSkillは、組み込みSkillと同じ`AgentSkill`検証を通す。
+- Skill IDは全Skillで一意にする。組み込みSkillとplugin Skill、または複数plugin間でIDが衝突した場合はエラーにする。
+- `ListSkills`は組み込みSkillと有効な`AgentSkillPlugin`由来のSkillを同じ一覧として扱う。
+- `UseSkill`は組み込みSkillとplugin Skillを同じ検証経路で有効化する。
+- plugin Skillの`instruction`もsystem promptへ合成する追加指示であり、安全ルール、ワークスペース境界、承認制編集、APIキー秘匿、tool権限、サブエージェント制限を緩和できない。
+- plugin Skillの`requiredTools`は権限拡張には使わない。実際にAI SDKへ渡すtoolは`AgentProfile.activeTools`で許可されたものだけにする。
+- `AgentSkillPluginContext`には、Skill作成に必要な最小限の設定だけを渡す。ファイル読み書きや外部通信のサービスは原則として渡さない。
+- plugin由来Skillであることは、デバッグやUI表示のために`pluginId`などのメタデータとして保持してよい。ただしSkill本文全文を会話履歴へ保存しない。
+
+想定する内容:
+
+```ts
+type AgentSkillPluginContext = {
+  workspaceRoot: string;
+};
+```
+
+実装では、Skill registryが以下を合成する。
+
+```text
+createAgentSkillRegistry
+  -> built-in AgentSkill definitions
+  -> enabled AgentSkillPlugin の createSkills
+  -> Skill ID 衝突チェック
+  -> ListSkills / UseSkill が参照するSkill registryを作成
+```
+
 ### Read
 
 アクティブなワークスペース内のテキストファイルを読む。
