@@ -34,6 +34,13 @@ describe("LLM secret API", () => {
     expect(body).toEqual({
       providers: [
         {
+          canDelete: false,
+          canUpdate: true,
+          isConfigured: false,
+          providerId: "anthropic",
+          source: "missing",
+        },
+        {
           canDelete: true,
           canUpdate: true,
           isConfigured: true,
@@ -124,6 +131,37 @@ describe("LLM secret API", () => {
         source: "missing",
       },
     });
+  });
+
+  it("accepts Anthropic API key updates and deletes", async () => {
+    const handler = createLlmSecretApiHandler({
+      secretStore: createLlmSecretStore({ adapter: memoryAdapter(), env: {} }),
+    });
+
+    const putResponse = await handler(
+      new Request("http://localhost/api/llm/secrets/anthropic", {
+        body: JSON.stringify({ apiKey: "anthropic-system-secret" }),
+        method: "PUT",
+      }),
+    );
+
+    expect(putResponse.status).toBe(200);
+    await expect(putResponse.json()).resolves.toEqual({
+      provider: {
+        canDelete: true,
+        canUpdate: true,
+        isConfigured: true,
+        maskedSuffix: "cret",
+        providerId: "anthropic",
+        source: "system",
+      },
+    });
+
+    const deleteResponse = await handler(
+      new Request("http://localhost/api/llm/secrets/anthropic", { method: "DELETE" }),
+    );
+
+    expect(deleteResponse.status).toBe(200);
   });
 
   it("rejects overwriting or deleting env configured keys", async () => {

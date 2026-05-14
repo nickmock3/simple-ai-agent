@@ -1,3 +1,8 @@
+import {
+  createAnthropic,
+  type AnthropicProvider,
+  type AnthropicProviderSettings,
+} from "@ai-sdk/anthropic";
 import { createDeepSeek, type DeepSeekProvider, type DeepSeekProviderSettings } from "@ai-sdk/deepseek";
 import {
   createGoogleGenerativeAI,
@@ -12,7 +17,7 @@ export type ModelProvider = {
   getLanguageModel(modelId: string): LanguageModel;
 };
 
-export type LlmProviderId = "deepseek" | "openai" | "gemini";
+export type LlmProviderId = "anthropic" | "deepseek" | "openai" | "gemini";
 
 export type LlmModelDefinition = {
   displayName: string;
@@ -65,8 +70,14 @@ type CreateGeminiModelProviderOptions = {
   config?: LlmProviderConfig["providers"]["gemini"];
 };
 
+type CreateAnthropicModelProviderOptions = {
+  createAnthropicProvider?: (settings: AnthropicProviderSettings) => AnthropicProvider;
+  config?: LlmProviderConfig["providers"]["anthropic"];
+};
+
 type CreateLlmProviderPluginsOptions = {
   config?: LlmProviderConfig;
+  createAnthropicProvider?: (settings: AnthropicProviderSettings) => AnthropicProvider;
   createDeepSeekProvider?: (settings: DeepSeekProviderSettings) => DeepSeekProvider;
   createGoogleProvider?: (settings: GoogleGenerativeAIProviderSettings) => GoogleGenerativeAIProvider;
   createOpenAIProvider?: (settings: OpenAIProviderSettings) => OpenAIProvider;
@@ -88,6 +99,7 @@ type ResolveChatModelSelectionOptions = {
 const defaultDeepSeekBaseURL = "https://api.deepseek.com";
 const defaultGeminiBaseURL = "https://generativelanguage.googleapis.com/v1beta";
 const defaultOpenAIBaseURL = "https://api.openai.com/v1";
+const defaultAnthropicBaseURL = "https://api.anthropic.com/v1";
 
 function createDeepSeekModelProviderPlugin(
   options: CreateDeepSeekModelProviderOptions = {},
@@ -175,6 +187,38 @@ function createGeminiModelProviderPlugin(
   };
 }
 
+function createAnthropicModelProviderPlugin(
+  options: CreateAnthropicModelProviderOptions = {},
+): LlmProviderPlugin {
+  const config = options.config ?? readLlmProviderConfig().providers.anthropic;
+  const createAnthropicProvider = options.createAnthropicProvider ?? createAnthropic;
+
+  return {
+    kind: "llm-provider",
+    createModel(modelId) {
+      const apiKey = config.apiKey;
+      if (!apiKey) {
+        throw new Error("ANTHROPIC_API_KEY is required to create an Anthropic language model");
+      }
+
+      return createAnthropicProvider({
+        apiKey,
+        baseURL: config.baseURL ?? defaultAnthropicBaseURL,
+      })(modelId);
+    },
+    displayName: "Anthropic",
+    envKey: "ANTHROPIC_API_KEY",
+    id: "anthropic",
+    models: [
+      {
+        displayName: "Claude Sonnet 4.5",
+        id: "claude-sonnet-4-5",
+        supportsTools: true,
+      },
+    ],
+  };
+}
+
 export function createLlmProviderPlugins(
   options: CreateLlmProviderPluginsOptions = {},
 ): LlmProviderPlugin[] {
@@ -192,6 +236,10 @@ export function createLlmProviderPlugins(
     createGeminiModelProviderPlugin({
       config: config.providers.gemini,
       createGoogleProvider: options.createGoogleProvider,
+    }),
+    createAnthropicModelProviderPlugin({
+      config: config.providers.anthropic,
+      createAnthropicProvider: options.createAnthropicProvider,
     }),
   ];
 }
@@ -357,6 +405,17 @@ export function createGeminiModelProvider(
   options: CreateGeminiModelProviderOptions = {},
 ): ModelProvider {
   const plugin = createGeminiModelProviderPlugin(options);
+  return {
+    getLanguageModel(modelId) {
+      return plugin.createModel(modelId);
+    },
+  };
+}
+
+export function createAnthropicModelProvider(
+  options: CreateAnthropicModelProviderOptions = {},
+): ModelProvider {
+  const plugin = createAnthropicModelProviderPlugin(options);
   return {
     getLanguageModel(modelId) {
       return plugin.createModel(modelId);

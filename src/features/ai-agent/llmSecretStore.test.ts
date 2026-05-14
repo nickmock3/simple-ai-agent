@@ -79,6 +79,32 @@ describe("LLM secret store", () => {
     await expect(store.deleteApiKey("gemini")).rejects.toThrow(/environment variable/i);
   });
 
+  it("supports Anthropic env and system credential API keys", async () => {
+    const adapter = memoryAdapter();
+    const store = createLlmSecretStore({ adapter, env: {} });
+
+    await store.setApiKey("anthropic", "anthropic-system-secret");
+
+    await expect(store.getApiKey("anthropic")).resolves.toBe("anthropic-system-secret");
+    await expect(store.getStatus("anthropic")).resolves.toEqual({
+      canDelete: true,
+      canUpdate: true,
+      isConfigured: true,
+      maskedSuffix: "cret",
+      providerId: "anthropic",
+      source: "system",
+    });
+
+    const envStore = createLlmSecretStore({
+      adapter,
+      env: { ANTHROPIC_API_KEY: "anthropic-env-secret" },
+    });
+    await expect(envStore.getApiKey("anthropic")).resolves.toBe("anthropic-env-secret");
+    await expect(envStore.setApiKey("anthropic", "new-secret")).rejects.toThrow(
+      /ANTHROPIC_API_KEY/,
+    );
+  });
+
   it("returns a clear unsupported error for unsupported operating systems", async () => {
     const store = createLlmSecretStore({
       adapter: unsupportedSystemCredentialAdapter("linux"),

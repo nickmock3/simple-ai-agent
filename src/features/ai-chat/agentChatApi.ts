@@ -165,6 +165,13 @@ async function resolveSecretBackedProviderConfig(
   return {
     ...config,
     providers: {
+      anthropic: {
+        ...config.providers.anthropic,
+        apiKey:
+          config.providers.anthropic.apiKey ??
+          await secretStore.getApiKey("anthropic") ??
+          undefined,
+      },
       deepseek: {
         ...config.providers.deepseek,
         apiKey:

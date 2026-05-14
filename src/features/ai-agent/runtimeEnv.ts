@@ -11,6 +11,7 @@ export type LlmProviderConfig = {
   defaultModelId?: string;
   defaultProviderId?: string;
   providers: {
+    anthropic: LlmProviderRuntimeConfig;
     deepseek: LlmProviderRuntimeConfig;
     gemini: LlmProviderRuntimeConfig;
     openai: LlmProviderRuntimeConfig;
@@ -39,6 +40,10 @@ export function readLlmProviderConfig(env: RuntimeEnv = process.env): LlmProvide
     defaultModelId: env.SIMPLE_AI_AGENT_DEFAULT_MODEL,
     defaultProviderId: env.SIMPLE_AI_AGENT_DEFAULT_PROVIDER,
     providers: {
+      anthropic: {
+        apiKey: env.ANTHROPIC_API_KEY,
+        baseURL: env.SIMPLE_AI_AGENT_ANTHROPIC_BASE_URL,
+      },
       deepseek: {
         apiKey: env.DEEPSEEK_API_KEY,
         baseURL: env.SIMPLE_AI_AGENT_DEEPSEEK_BASE_URL,

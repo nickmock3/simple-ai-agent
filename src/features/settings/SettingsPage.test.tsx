@@ -5,6 +5,18 @@ import type { LlmProviderChoice, LlmSecretStatus, UserSettings } from "./setting
 
 const providers: LlmProviderChoice[] = [
   {
+    displayName: "Anthropic",
+    id: "anthropic",
+    models: [
+      {
+        available: true,
+        displayName: "Claude Sonnet 4.5",
+        id: "claude-sonnet-4-5",
+        supportsTools: true,
+      },
+    ],
+  },
+  {
     displayName: "DeepSeek",
     id: "deepseek",
     models: [
@@ -43,6 +55,13 @@ const providers: LlmProviderChoice[] = [
 ];
 
 const statuses: LlmSecretStatus[] = [
+  {
+    canDelete: false,
+    canUpdate: true,
+    isConfigured: false,
+    providerId: "anthropic",
+    source: "missing",
+  },
   {
     canDelete: false,
     canUpdate: true,
@@ -94,6 +113,7 @@ describe("SettingsPage", () => {
     );
 
     expect(screen.getByText("DeepSeek: 未設定")).toBeInTheDocument();
+    expect(screen.getByText("Anthropic: 未設定")).toBeInTheDocument();
     expect(screen.getByText("Gemini: アプリに保存済み (末尾 cret)")).toBeInTheDocument();
     expect(screen.getByText("OpenAI: 環境変数で設定済み (末尾 cret)")).toBeInTheDocument();
     expect(screen.getByLabelText("OpenAI APIキー")).toBeDisabled();
@@ -117,22 +137,22 @@ describe("SettingsPage", () => {
       />,
     );
 
-    const input = screen.getByLabelText("DeepSeek APIキー");
-    fireEvent.change(input, { target: { value: "deepseek-secret-value" } });
+    const input = screen.getByLabelText("Anthropic APIキー");
+    fireEvent.change(input, { target: { value: "anthropic-secret-value" } });
     await waitFor(() => {
-      expect(input).toHaveValue("deepseek-secret-value");
+      expect(input).toHaveValue("anthropic-secret-value");
     });
-    fireEvent.click(screen.getByRole("button", { name: "DeepSeek APIキーを保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "Anthropic APIキーを保存" }));
 
     await waitFor(() => {
-      expect(onSaveLlmSecret).toHaveBeenCalledWith("deepseek", "deepseek-secret-value");
+      expect(onSaveLlmSecret).toHaveBeenCalledWith("anthropic", "anthropic-secret-value");
     });
     await waitFor(() => {
       expect(input).toHaveValue("");
     });
-    expect(screen.queryByDisplayValue("deepseek-secret-value")).not.toBeInTheDocument();
-    expect(document.body).not.toHaveTextContent("deepseek-secret-value");
-    expect(JSON.stringify(localStorage)).not.toContain("deepseek-secret-value");
+    expect(screen.queryByDisplayValue("anthropic-secret-value")).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("anthropic-secret-value");
+    expect(JSON.stringify(localStorage)).not.toContain("anthropic-secret-value");
   });
 
   it("shows provider errors and calls delete callbacks", async () => {

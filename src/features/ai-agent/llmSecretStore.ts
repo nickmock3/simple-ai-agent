@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 
-export type LlmSecretProviderId = "deepseek" | "gemini" | "openai";
+export type LlmSecretProviderId = "anthropic" | "deepseek" | "gemini" | "openai";
 
 export type LlmSecretStatus = {
   canDelete: boolean;
@@ -39,6 +39,10 @@ export type LlmSecretStoreOptions = {
 const serviceName = "simple-ai-agent";
 
 const providerSettings: Record<LlmSecretProviderId, { account: string; envKey: string }> = {
+  anthropic: {
+    account: "simple-ai-agent/anthropic",
+    envKey: "ANTHROPIC_API_KEY",
+  },
   deepseek: {
     account: "simple-ai-agent/deepseek",
     envKey: "DEEPSEEK_API_KEY",

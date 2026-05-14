@@ -9,7 +9,7 @@ export type LlmSecretApiOptions = {
   secretStore?: LlmSecretStore;
 };
 
-const providerIds = ["deepseek", "gemini", "openai"] as const;
+const providerIds = ["anthropic", "deepseek", "gemini", "openai"] as const;
 
 const providerIdSchema = z.enum(providerIds);
 

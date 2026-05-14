@@ -110,6 +110,66 @@ describe("agent chat API", () => {
     }
   });
 
+  it("accepts an Anthropic model selection and passes it to the agent loop", async () => {
+    const dataRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-chat-api-"));
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-workspace-"));
+    const conversation = await createConversation({ dataRoot, workspaceRoot });
+    const modelProvider = { getLanguageModel: vi.fn() };
+    const modelProviderFactory = vi.fn(() => modelProvider);
+    const runAgentLoop = vi.fn(async function* () {
+      yield { text: "ok", type: "text-delta" as const };
+    });
+    const handler = createAgentChatApiHandler({
+      dataRoot,
+      llmProviderPlugins: [
+        {
+          createModel: vi.fn(() => ({})) as never,
+          displayName: "Anthropic",
+          envKey: "ANTHROPIC_API_KEY",
+          id: "anthropic",
+          kind: "llm-provider",
+          models: [
+            { displayName: "Claude Sonnet 4.5", id: "claude-sonnet-4-5", supportsTools: true },
+          ],
+        },
+      ],
+      modelProviderFactory,
+      runAgentLoop,
+    });
+
+    try {
+      const response = await handler(
+        request(new URL("http://localhost/api/chat/messages"), {
+          body: JSON.stringify({
+            content: "READMEを見て",
+            conversationId: conversation.id,
+            modelSelection: { modelId: "claude-sonnet-4-5", providerId: "anthropic" },
+            workspaceRoot,
+          }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        }),
+      );
+
+      expect(response.status).toBe(200);
+      expect(modelProviderFactory).toHaveBeenCalledWith(
+        expect.objectContaining({
+          modelId: "claude-sonnet-4-5",
+          providerId: "anthropic",
+        }),
+      );
+      expect(runAgentLoop).toHaveBeenCalledWith(
+        expect.objectContaining({
+          modelProvider,
+          profile: expect.objectContaining({ model: "claude-sonnet-4-5" }),
+        }),
+      );
+    } finally {
+      rmSync(dataRoot, { force: true, recursive: true });
+      rmSync(workspaceRoot, { force: true, recursive: true });
+    }
+  });
+
   it("rejects unknown model selections before running the agent", async () => {
     const dataRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-chat-api-"));
     const workspaceRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-workspace-"));

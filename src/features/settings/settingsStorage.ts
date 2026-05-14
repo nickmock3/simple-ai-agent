@@ -7,7 +7,7 @@ export type SelectedModel = {
   providerId: string;
 };
 
-export const llmSecretProviderIds = ["deepseek", "gemini", "openai"] as const;
+export const llmSecretProviderIds = ["anthropic", "deepseek", "gemini", "openai"] as const;
 
 export type LlmSecretProviderId = (typeof llmSecretProviderIds)[number];
 

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createDeepSeekModelProvider,
+  createAnthropicModelProvider,
   createGeminiModelProvider,
   createLlmModelProvider,
   createOpenAIModelProvider,
@@ -138,24 +139,61 @@ describe("Gemini model provider", () => {
   });
 });
 
+describe("Anthropic model provider", () => {
+  it("reads ANTHROPIC_API_KEY and configures the native Anthropic provider with base URL override", () => {
+    const calls: Array<{ apiKey: string; baseURL?: string }> = [];
+    const provider = createAnthropicModelProvider({
+      createAnthropicProvider: (settings) => {
+        calls.push({
+          apiKey: settings.apiKey ?? "",
+          baseURL: settings.baseURL,
+        });
+        return ((modelId: string) => ({ modelId, provider: "test-anthropic" })) as never;
+      },
+      config: { apiKey: "anthropic-key", baseURL: "https://example.test/anthropic" },
+    });
+
+    expect(provider.getLanguageModel("claude-sonnet-4-5")).toMatchObject({
+      modelId: "claude-sonnet-4-5",
+      provider: "test-anthropic",
+    });
+    expect(calls).toEqual([
+      { apiKey: "anthropic-key", baseURL: "https://example.test/anthropic" },
+    ]);
+  });
+
+  it("fails clearly when ANTHROPIC_API_KEY is missing", () => {
+    const provider = createAnthropicModelProvider({
+      createAnthropicProvider: () => {
+        throw new Error("should not create provider");
+      },
+      config: {},
+    });
+
+    expect(() => provider.getLanguageModel("claude-sonnet-4-5")).toThrow(/ANTHROPIC_API_KEY/);
+  });
+});
+
 describe("LLM provider registry", () => {
   it("registers the supported providers and models", () => {
     expect(defaultLlmProviderPlugins.map((plugin) => plugin.id)).toEqual([
       "deepseek",
       "openai",
       "gemini",
+      "anthropic",
     ]);
     expect(defaultLlmProviderPlugins.flatMap((plugin) => plugin.models.map((model) => model.id))).toEqual([
       "deepseek-v4-pro",
       "gpt-5.4-mini",
       "gemini-3.1-flash-lite",
+      "claude-sonnet-4-5",
     ]);
   });
 
   it("uses deepseek/deepseek-v4-pro when no selection or default env is provided", () => {
     expect(
       resolveChatModelSelection({
-        config: { providers: { deepseek: {}, gemini: {}, openai: {} } },
+        config: { providers: { anthropic: {}, deepseek: {}, gemini: {}, openai: {} } },
       }),
     ).toEqual({
       modelId: "deepseek-v4-pro",
@@ -169,7 +207,7 @@ describe("LLM provider registry", () => {
         config: {
           defaultModelId: "gpt-5.4-mini",
           defaultProviderId: "openai",
-          providers: { deepseek: {}, gemini: {}, openai: {} },
+          providers: { anthropic: {}, deepseek: {}, gemini: {}, openai: {} },
         },
       }),
     ).toEqual({
@@ -236,6 +274,7 @@ describe("LLM provider registry", () => {
       config: {
         providers: {
           deepseek: { apiKey: "deepseek-secret" },
+          anthropic: {},
           gemini: {},
           openai: { apiKey: "" },
         },
@@ -279,6 +318,19 @@ describe("LLM provider registry", () => {
             id: "gemini-3.1-flash-lite",
             supportsTools: true,
             unavailableReason: "Gemini のAPIキーが未設定です。",
+          },
+        ],
+      },
+      {
+        displayName: "Anthropic",
+        id: "anthropic",
+        models: [
+          {
+            available: false,
+            displayName: "Claude Sonnet 4.5",
+            id: "claude-sonnet-4-5",
+            supportsTools: true,
+            unavailableReason: "Anthropic のAPIキーが未設定です。",
           },
         ],
       },

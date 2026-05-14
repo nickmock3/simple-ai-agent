@@ -32,6 +32,13 @@ export function createModelProviderApiHandler(options: ModelProviderApiOptions =
 
     const providersWithResolvedSecrets = {
       ...config.providers,
+      anthropic: {
+        ...config.providers.anthropic,
+        apiKey:
+          config.providers.anthropic.apiKey ??
+          await secretStore.getApiKey("anthropic") ??
+          undefined,
+      },
       deepseek: {
         ...config.providers.deepseek,
         apiKey:

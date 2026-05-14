@@ -114,6 +114,18 @@ function providerResponse() {
     JSON.stringify({
       providers: [
         {
+          displayName: "Anthropic",
+          id: "anthropic",
+          models: [
+            {
+              available: true,
+              displayName: "Claude Sonnet 4.5",
+              id: "claude-sonnet-4-5",
+              supportsTools: true,
+            },
+          ],
+        },
+        {
           displayName: "DeepSeek",
           id: "deepseek",
           models: [
@@ -160,6 +172,13 @@ function secretResponse() {
   return new Response(
     JSON.stringify({
       providers: [
+        {
+          canDelete: false,
+          canUpdate: true,
+          isConfigured: false,
+          providerId: "anthropic",
+          source: "missing",
+        },
         {
           canDelete: false,
           canUpdate: true,
@@ -412,6 +431,8 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("link", { name: "設定ページ" }));
 
     const deepseekInput = await screen.findByLabelText("DeepSeek APIキー");
+    expect(screen.getByText("Anthropic: 未設定")).toBeInTheDocument();
+    expect(screen.getByLabelText("Anthropic APIキー")).toBeEnabled();
     expect(screen.getByText("DeepSeek: 未設定")).toBeInTheDocument();
     expect(await screen.findByText("Gemini: アプリに保存済み (末尾 cret)")).toBeInTheDocument();
     expect(screen.getByText("OpenAI: 環境変数で設定済み (末尾 cret)")).toBeInTheDocument();

@@ -536,6 +536,18 @@ describe("ChatPane", () => {
               },
             ],
           },
+          {
+            displayName: "Anthropic",
+            id: "anthropic",
+            models: [
+              {
+                available: true,
+                displayName: "Claude Sonnet 4.5",
+                id: "claude-sonnet-4-5",
+                supportsTools: true,
+              },
+            ],
+          },
         ]}
         modelSelection={selectedModel}
         onModelSelectionChange={onModelSelectionChange}
@@ -546,12 +558,13 @@ describe("ChatPane", () => {
     const selector = await screen.findByLabelText("チャットLLMモデル");
     expect(selector).toHaveValue("deepseek:deepseek-v4-pro");
     expect(screen.getByRole("option", { name: /Gemini 3.1 Flash Lite/ })).toBeDisabled();
+    expect(screen.getByRole("option", { name: /Claude Sonnet 4.5/ })).toBeEnabled();
     expect(screen.getByText("Gemini のAPIキーが未設定です。")).toBeInTheDocument();
 
-    fireEvent.change(selector, { target: { value: "openai:gpt-5.4-mini" } });
+    fireEvent.change(selector, { target: { value: "anthropic:claude-sonnet-4-5" } });
     expect(onModelSelectionChange).toHaveBeenCalledWith({
-      modelId: "gpt-5.4-mini",
-      providerId: "openai",
+      modelId: "claude-sonnet-4-5",
+      providerId: "anthropic",
     });
 
     rerender(
@@ -573,8 +586,8 @@ describe("ChatPane", () => {
           content: "モデルを変えて送信",
           conversationId: undefined,
           modelSelection: {
-            modelId: "gpt-5.4-mini",
-            providerId: "openai",
+            modelId: "claude-sonnet-4-5",
+            providerId: "anthropic",
           },
           workspaceRoot: "/tmp/workspace",
         }),

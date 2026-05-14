@@ -23,6 +23,7 @@ describe("model provider API", () => {
     const response = await createModelProviderApiHandler({
       config: {
         providers: {
+          anthropic: {},
           deepseek: { apiKey: "deepseek-secret" },
           gemini: {},
           openai: {},
@@ -71,6 +72,19 @@ describe("model provider API", () => {
             },
           ],
         },
+        {
+          displayName: "Anthropic",
+          id: "anthropic",
+          models: [
+            {
+              available: false,
+              displayName: "Claude Sonnet 4.5",
+              id: "claude-sonnet-4-5",
+              supportsTools: true,
+              unavailableReason: "Anthropic のAPIキーが未設定です。",
+            },
+          ],
+        },
       ],
     });
   });
@@ -87,6 +101,7 @@ describe("model provider API", () => {
     const response = await createModelProviderApiHandler({
       config: {
         providers: {
+          anthropic: {},
           deepseek: {},
           gemini: {},
           openai: {},
@@ -113,5 +128,38 @@ describe("model provider API", () => {
       ],
     });
     expect(JSON.stringify(body)).not.toContain("openai-system-secret");
+  });
+
+  it("marks Anthropic available when the API key comes from the system secret store", async () => {
+    const response = await createModelProviderApiHandler({
+      config: {
+        providers: {
+          anthropic: {},
+          deepseek: {},
+          gemini: {},
+          openai: {},
+        },
+      },
+      secretStore: createLlmSecretStore({
+        adapter: memoryAdapter({ "simple-ai-agent/anthropic": "anthropic-system-secret" }),
+        env: {},
+      }),
+    })(new Request("http://localhost/api/llm/providers"));
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.providers.find((provider: { id: string }) => provider.id === "anthropic")).toEqual({
+      displayName: "Anthropic",
+      id: "anthropic",
+      models: [
+        {
+          available: true,
+          displayName: "Claude Sonnet 4.5",
+          id: "claude-sonnet-4-5",
+          supportsTools: true,
+        },
+      ],
+    });
+    expect(JSON.stringify(body)).not.toContain("anthropic-system-secret");
   });
 });

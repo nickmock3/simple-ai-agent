@@ -9,9 +9,11 @@ describe("runtime env config", () => {
   it("reads LLM provider config without exposing unrelated env values", () => {
     expect(
       readLlmProviderConfig({
+        ANTHROPIC_API_KEY: "anthropic-secret",
         DEEPSEEK_API_KEY: "deepseek-secret",
         GOOGLE_GENERATIVE_AI_API_KEY: "google-secret",
         OPENAI_API_KEY: "openai-secret",
+        SIMPLE_AI_AGENT_ANTHROPIC_BASE_URL: "https://example.test/anthropic",
         SIMPLE_AI_AGENT_DEEPSEEK_BASE_URL: "https://example.test/deepseek",
         SIMPLE_AI_AGENT_DEFAULT_MODEL: "gpt-5.4-mini",
         SIMPLE_AI_AGENT_DEFAULT_PROVIDER: "openai",
@@ -23,6 +25,10 @@ describe("runtime env config", () => {
       defaultModelId: "gpt-5.4-mini",
       defaultProviderId: "openai",
       providers: {
+        anthropic: {
+          apiKey: "anthropic-secret",
+          baseURL: "https://example.test/anthropic",
+        },
         deepseek: {
           apiKey: "deepseek-secret",
           baseURL: "https://example.test/deepseek",
