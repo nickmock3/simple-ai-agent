@@ -386,7 +386,7 @@ button {
 
 .chat-pane {
   grid-column: 4;
-  padding: 20px 18px 14px;
+  padding: 14px 18px 14px;
   background: #ffffff;
 }
 
@@ -424,6 +424,10 @@ button {
 }
 
 .file-tree-pane .pane-heading {
+  margin-bottom: 10px;
+}
+
+.chat-pane .pane-heading {
   margin-bottom: 10px;
 }
 
