@@ -306,22 +306,32 @@ type LlmProviderPlugin = {
   - provider package: `@ai-sdk/deepseek`
   - APIキー: `DEEPSEEK_API_KEY`
   - base URL: `SIMPLE_AI_AGENT_DEEPSEEK_BASE_URL`
-  - モデル: `deepseek-v4-pro`
+  - モデル:
+    - `deepseek-v4-pro`
+    - `deepseek-v4-flash`
 - `openai`
   - provider package: `@ai-sdk/openai`
   - APIキー: `OPENAI_API_KEY`
   - base URL: `SIMPLE_AI_AGENT_OPENAI_BASE_URL`
-  - モデル: `gpt-5.4-mini`
+  - モデル:
+    - `gpt-5.4-mini`
+    - `gpt-5.5`
 - `gemini`
   - provider package: `@ai-sdk/google`
   - APIキー: `GOOGLE_GENERATIVE_AI_API_KEY`
   - base URL: `SIMPLE_AI_AGENT_GEMINI_BASE_URL`
-  - モデル: `gemini-3.1-flash-lite`
+  - モデル:
+    - `gemini-3.1-flash-lite`
+    - `gemini-3.1-pro`
+    - `gemini-3.1-flash`
 - `anthropic`
   - provider package: `@ai-sdk/anthropic`
   - APIキー: `ANTHROPIC_API_KEY`
   - base URL: `SIMPLE_AI_AGENT_ANTHROPIC_BASE_URL`
-  - モデル: `claude-sonnet-4-6`
+  - モデル:
+    - `claude-sonnet-4-6`
+    - `claude-opus-4-7`
+    - `claude-haiku-4-5`
 
 モデルIDは各AI SDK providerに渡す値として扱う。実装時点のproviderが要求する正式なモデルIDと異なる場合は、仕様・タスクを更新して実装と一致させる。
 
