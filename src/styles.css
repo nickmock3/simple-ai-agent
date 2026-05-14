@@ -1833,7 +1833,7 @@ button {
   border: 1px solid #d8dee8;
   border-radius: 6px;
   background: #ffffff;
-  padding: 12px;
+  padding: 12px 12px 4px;
 }
 
 .chat-form textarea {
@@ -1874,7 +1874,7 @@ button {
 
 .chat-form-footer {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   flex-wrap: wrap;
   gap: 8px 12px;
   min-width: 0;
@@ -1894,6 +1894,12 @@ button {
   flex: 1 1 190px;
   max-width: calc(100% - 48px);
   min-width: 0;
+}
+
+.chat-form .chat-model-selector select {
+  border: 0;
+  background: transparent;
+  padding: 4px 0;
 }
 
 .chat-model-selector span {
