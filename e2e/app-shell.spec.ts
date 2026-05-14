@@ -85,10 +85,13 @@ test("keeps the templates page list compact and avoids duplicate validation text
     const entries = document.querySelector(".templates-entries");
     const thirdItem = document.querySelectorAll(".template-item")[2];
 
-    for (const element of [listPanel, listButton, entries, thirdItem]) {
-      if (!(element instanceof HTMLElement)) {
-        throw new Error("Missing templates page element");
-      }
+    if (
+      !(listPanel instanceof HTMLElement) ||
+      !(listButton instanceof HTMLElement) ||
+      !(entries instanceof HTMLElement) ||
+      !(thirdItem instanceof HTMLElement)
+    ) {
+      throw new Error("Missing templates page element");
     }
 
     return {
@@ -197,10 +200,13 @@ test("keeps editor file tabs compact while preserving tab actions", async ({ pag
     const closeButton = element.querySelector(".tab-close-button");
     const tabList = document.querySelector(".editor-tabs");
 
-    for (const current of [tab, label, closeButton, tabList]) {
-      if (!(current instanceof HTMLElement)) {
-        throw new Error("Missing tab element");
-      }
+    if (
+      !(tab instanceof HTMLElement) ||
+      !(label instanceof HTMLElement) ||
+      !(closeButton instanceof HTMLElement) ||
+      !(tabList instanceof HTMLElement)
+    ) {
+      throw new Error("Missing tab element");
     }
 
     const tabStyle = getComputedStyle(tab);
@@ -299,10 +305,14 @@ test("keeps header actions readable at a narrow width", async ({ page }) => {
     const openButton = document.querySelector(".workspace-open-action");
     const templateButton = document.querySelector(".workspace-template-action");
 
-    for (const element of [header, summary, actions, openButton, templateButton]) {
-      if (!(element instanceof HTMLElement)) {
-        throw new Error("Missing header element");
-      }
+    if (
+      !(header instanceof HTMLElement) ||
+      !(summary instanceof HTMLElement) ||
+      !(actions instanceof HTMLElement) ||
+      !(openButton instanceof HTMLElement) ||
+      !(templateButton instanceof HTMLElement)
+    ) {
+      throw new Error("Missing header element");
     }
 
     const summaryRect = summary.getBoundingClientRect();
@@ -370,10 +380,13 @@ test("keeps pane resize reset control out of the divider and fills the right edg
     const resetButton = document.querySelector(".pane-layout-reset-button");
     const divider = document.querySelector(".pane-resize-handle");
 
-    for (const element of [layout, chatPane, resetButton, divider]) {
-      if (!(element instanceof HTMLElement)) {
-        throw new Error("Missing pane resize element");
-      }
+    if (
+      !(layout instanceof HTMLElement) ||
+      !(chatPane instanceof HTMLElement) ||
+      !(resetButton instanceof HTMLElement) ||
+      !(divider instanceof HTMLElement)
+    ) {
+      throw new Error("Missing pane resize element");
     }
 
     const layoutRect = layout.getBoundingClientRect();
