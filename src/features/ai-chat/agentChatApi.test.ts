@@ -170,6 +170,70 @@ describe("agent chat API", () => {
     }
   });
 
+  it("accepts newly registered model selections and passes the model id through unchanged", async () => {
+    const modelSelections = [
+      { modelId: "deepseek-v4-flash", providerId: "deepseek" },
+      { modelId: "gpt-5.5", providerId: "openai" },
+      { modelId: "gemini-3.1-pro", providerId: "gemini" },
+      { modelId: "gemini-3.1-flash", providerId: "gemini" },
+      { modelId: "claude-opus-4-7", providerId: "anthropic" },
+      { modelId: "claude-haiku-4-5", providerId: "anthropic" },
+    ];
+
+    for (const modelSelection of modelSelections) {
+      const dataRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-chat-api-"));
+      const workspaceRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-workspace-"));
+      const conversation = await createConversation({ dataRoot, workspaceRoot });
+      const modelProvider = { getLanguageModel: vi.fn() };
+      const modelProviderFactory = vi.fn(() => modelProvider);
+      const runAgentLoop = vi.fn(async function* () {
+        yield { text: "ok", type: "text-delta" as const };
+      });
+      const handler = createAgentChatApiHandler({
+        dataRoot,
+        llmProviderConfig: {
+          providers: {
+            anthropic: { apiKey: "anthropic-key" },
+            deepseek: { apiKey: "deepseek-key" },
+            gemini: { apiKey: "gemini-key" },
+            openai: { apiKey: "openai-key" },
+          },
+        },
+        modelProviderFactory,
+        runAgentLoop,
+      });
+
+      try {
+        const response = await handler(
+          request(new URL("http://localhost/api/chat/messages"), {
+            body: JSON.stringify({
+              content: "READMEを見て",
+              conversationId: conversation.id,
+              modelSelection,
+              workspaceRoot,
+            }),
+            headers: { "content-type": "application/json" },
+            method: "POST",
+          }),
+        );
+
+        expect(response.status).toBe(200);
+        expect(modelProviderFactory).toHaveBeenCalledWith(
+          expect.objectContaining(modelSelection),
+        );
+        expect(runAgentLoop).toHaveBeenCalledWith(
+          expect.objectContaining({
+            modelProvider,
+            profile: expect.objectContaining({ model: modelSelection.modelId }),
+          }),
+        );
+      } finally {
+        rmSync(dataRoot, { force: true, recursive: true });
+        rmSync(workspaceRoot, { force: true, recursive: true });
+      }
+    }
+  });
+
   it("rejects unknown model selections before running the agent", async () => {
     const dataRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-chat-api-"));
     const workspaceRoot = mkdtempSync(path.join(tmpdir(), "simple-ai-agent-workspace-"));

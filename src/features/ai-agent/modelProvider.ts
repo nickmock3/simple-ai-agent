@@ -123,7 +123,10 @@ function createDeepSeekModelProviderPlugin(
     displayName: "DeepSeek",
     envKey: "DEEPSEEK_API_KEY",
     id: "deepseek",
-    models: [{ displayName: "DeepSeek V4 Pro", id: "deepseek-v4-pro", supportsTools: true }],
+    models: [
+      { displayName: "DeepSeek V4 Pro", id: "deepseek-v4-pro", supportsTools: true },
+      { displayName: "DeepSeek V4 Flash", id: "deepseek-v4-flash", supportsTools: true },
+    ],
   };
 }
 
@@ -149,7 +152,10 @@ function createOpenAIModelProviderPlugin(
     displayName: "OpenAI",
     envKey: "OPENAI_API_KEY",
     id: "openai",
-    models: [{ displayName: "GPT 5.4 Mini", id: "gpt-5.4-mini", supportsTools: true }],
+    models: [
+      { displayName: "GPT 5.4 Mini", id: "gpt-5.4-mini", supportsTools: true },
+      { displayName: "GPT 5.5", id: "gpt-5.5", supportsTools: true },
+    ],
   };
 }
 
@@ -183,6 +189,16 @@ function createGeminiModelProviderPlugin(
         id: "gemini-3.1-flash-lite",
         supportsTools: true,
       },
+      {
+        displayName: "Gemini 3.1 Pro",
+        id: "gemini-3.1-pro",
+        supportsTools: true,
+      },
+      {
+        displayName: "Gemini 3.1 Flash",
+        id: "gemini-3.1-flash",
+        supportsTools: true,
+      },
     ],
   };
 }
@@ -213,6 +229,16 @@ function createAnthropicModelProviderPlugin(
       {
         displayName: "Claude Sonnet 4.6",
         id: "claude-sonnet-4-6",
+        supportsTools: true,
+      },
+      {
+        displayName: "Claude Opus 4.7",
+        id: "claude-opus-4-7",
+        supportsTools: true,
+      },
+      {
+        displayName: "Claude Haiku 4.5",
+        id: "claude-haiku-4-5",
         supportsTools: true,
       },
     ],

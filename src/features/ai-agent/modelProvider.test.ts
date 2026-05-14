@@ -184,9 +184,15 @@ describe("LLM provider registry", () => {
     ]);
     expect(defaultLlmProviderPlugins.flatMap((plugin) => plugin.models.map((model) => model.id))).toEqual([
       "deepseek-v4-pro",
+      "deepseek-v4-flash",
       "gpt-5.4-mini",
+      "gpt-5.5",
       "gemini-3.1-flash-lite",
+      "gemini-3.1-pro",
+      "gemini-3.1-flash",
       "claude-sonnet-4-6",
+      "claude-opus-4-7",
+      "claude-haiku-4-5",
     ]);
   });
 
@@ -293,6 +299,12 @@ describe("LLM provider registry", () => {
             id: "deepseek-v4-pro",
             supportsTools: true,
           },
+          {
+            available: true,
+            displayName: "DeepSeek V4 Flash",
+            id: "deepseek-v4-flash",
+            supportsTools: true,
+          },
         ],
       },
       {
@@ -303,6 +315,13 @@ describe("LLM provider registry", () => {
             available: false,
             displayName: "GPT 5.4 Mini",
             id: "gpt-5.4-mini",
+            supportsTools: true,
+            unavailableReason: "OpenAI のAPIキーが未設定です。",
+          },
+          {
+            available: false,
+            displayName: "GPT 5.5",
+            id: "gpt-5.5",
             supportsTools: true,
             unavailableReason: "OpenAI のAPIキーが未設定です。",
           },
@@ -319,6 +338,20 @@ describe("LLM provider registry", () => {
             supportsTools: true,
             unavailableReason: "Gemini のAPIキーが未設定です。",
           },
+          {
+            available: false,
+            displayName: "Gemini 3.1 Pro",
+            id: "gemini-3.1-pro",
+            supportsTools: true,
+            unavailableReason: "Gemini のAPIキーが未設定です。",
+          },
+          {
+            available: false,
+            displayName: "Gemini 3.1 Flash",
+            id: "gemini-3.1-flash",
+            supportsTools: true,
+            unavailableReason: "Gemini のAPIキーが未設定です。",
+          },
         ],
       },
       {
@@ -329,6 +362,20 @@ describe("LLM provider registry", () => {
             available: false,
             displayName: "Claude Sonnet 4.6",
             id: "claude-sonnet-4-6",
+            supportsTools: true,
+            unavailableReason: "Anthropic のAPIキーが未設定です。",
+          },
+          {
+            available: false,
+            displayName: "Claude Opus 4.7",
+            id: "claude-opus-4-7",
+            supportsTools: true,
+            unavailableReason: "Anthropic のAPIキーが未設定です。",
+          },
+          {
+            available: false,
+            displayName: "Claude Haiku 4.5",
+            id: "claude-haiku-4-5",
             supportsTools: true,
             unavailableReason: "Anthropic のAPIキーが未設定です。",
           },
