@@ -396,8 +396,9 @@ system promptの優先順:
 
 1. アプリ固定の安全・操作ルール
 2. `AgentProfile`の基本system prompt
-3. ワークスペース直下`AGENTS.md`の追加指示
-4. ユーザーのチャット入力
+3. 有効化済み`AgentSkill`の追加指示
+4. ワークスペース直下`AGENTS.md`の追加指示
+5. ユーザーのチャット入力
 
 ### エージェントループ設計
 
@@ -417,7 +418,17 @@ type AgentProfile = {
   maxOutputTokens?: number;
   stopWhen?: unknown;
   activeTools?: Array<
-    "Read" | "Edit" | "Create" | "CreateDirectory" | "Glob" | "Grep" | "Search" | "UpdatePlan" | "SpawnSubAgent"
+    | "Read"
+    | "Edit"
+    | "Create"
+    | "CreateDirectory"
+    | "Glob"
+    | "Grep"
+    | "Search"
+    | "UpdatePlan"
+    | "SpawnSubAgent"
+    | "ListSkills"
+    | "UseSkill"
   >;
 };
 ```
@@ -447,6 +458,39 @@ MVPではメインエージェントから`SpawnSubAgent`でサブエージェ�
 
 `workspace-search-sub-agent`は、検索語の分解、`Glob`、`Grep`、`Search`による候補収集、必要最小限の`Read`による確認、検索結果の要約を担当する。`Grep`と`Search`は最大10件、`Read`は最大2000行の既存制限を維持する。出力はメインエージェントが扱いやすいように、根拠ファイルと該当箇所、要約、次に読むべき候補を含む構造化されたテキストにする。メインエージェントと別のエージェントループを持たず、同じ`runAgentLoop`に検索用の`AgentProfile`を渡して実行する。
 
+### AgentSkill
+
+エージェントが必要に応じて作業手順や専門的な振る舞いを読み込めるように、信頼済みローカル定義の`AgentSkill`を扱う。
+
+Skillは任意コード実行やtool権限追加ではなく、system promptへ合成する追加指示として扱う。エージェントは`ListSkills`と`UseSkill`ツールを使い、作業中に必要だと判断したSkillだけを有効化する。専用LLM routerを毎回呼ぶ方式はMVPでは採用しない。
+
+最小の型イメージ:
+
+```ts
+type AgentSkill = {
+  id: string;
+  displayName: string;
+  description: string;
+  instruction: string;
+  triggerHints?: string[];
+  requiredTools?: string[];
+};
+```
+
+Skillのルール:
+
+- Skill定義はサーバー側の信頼済み設定境界に置く。クライアント入力、チャット履歴、ワークスペース直下`AGENTS.md`から任意のSkill定義を注入できない。
+- MVPでは組み込みSkillのみを扱う。ワークスペース内の`.skills/`や外部パッケージからのSkill自動探索は対象外とする。
+- `ListSkills`は利用可能なSkillの`id`、`displayName`、`description`、必要に応じて短い`triggerHints`だけを返す。`instruction`全文は返さない。
+- `UseSkill`は`skillId`をZodで検証し、存在する組み込みSkillだけを有効化する。
+- `UseSkill`実行後、同じチャットリクエスト内の次のAI SDKステップから、有効化済みSkillの`instruction`をsystem promptへ合成する。
+- `UseSkill`はSkillの有効化イベントをtool結果として返すが、Skill本文全文をチャット履歴へ保存しない。会話履歴には必要に応じて`skillId`、有効化時刻、表示名などの軽量メタデータだけを保存する。
+- 同じSkillが複数回指定された場合は重複してsystem promptへ追加しない。
+- Skillの`requiredTools`は権限拡張には使わない。`AgentProfile.activeTools`で既に許可され、実際に登録済みのtoolだけがAI SDKへ渡される。
+- Skillの内容はアプリ固定の安全ルール、ワークスペース境界、承認制編集、APIキー秘匿、tool権限、サブエージェント制限を緩和できない。
+- サブエージェントにSkill利用を許可するかは`AgentProfile.activeTools`で制御する。MVPではメインエージェントにだけ`ListSkills`と`UseSkill`を渡す。
+- Skillが有効化されたことはチャットペインのツール実行状況で簡潔に表示できる。
+
 ## AIツール
 
 エージェントは以下のツールを使用できる。
@@ -461,6 +505,8 @@ Grep(query: string, options?: GrepOptions)
 Search(query: string)
 UpdatePlan(items: PlanItem[])
 SpawnSubAgent(profileId: string, purpose: string, prompt: string)
+ListSkills()
+UseSkill(skillId: string)
 ```
 
 これらはアプリ組み込みのコアツールとして扱う。コアツールはMVPの基本機能であり、外部プラグインによって上書きまたは置き換えられてはならない。
@@ -476,6 +522,10 @@ plan itemは`id`、`title`、`status`、任意の`detail`を持つ。`status`は
 planはチャットリクエスト単位の実行状態として初期化し、新しいチャット送信へ前回の実行中planを引き継がない。会話履歴にplan表示データを保存する場合でも、再読み込み後の過去planは履歴表示として扱い、次回リクエストの実行中状態として復元しない。
 
 `SpawnSubAgent`はメインエージェント専用の委譲ツールとする。入力はZodで検証し、`profileId`はサーバーが許可したサブエージェントプロファイルだけを受け付ける。実行結果はメインエージェントへ構造化して返し、エラーもチャット応答で扱える形にする。
+
+`ListSkills`はメインエージェント専用のSkill一覧ツールとする。返却する内容はSkill選択に必要なメタデータだけに限定し、長いSkill本文を無条件にコンテキストへ投入しない。
+
+`UseSkill`はメインエージェント専用のSkill有効化ツールとする。実行時に`skillId`を検証し、現在のチャットリクエストの実行状態へ有効化済みSkillとして追加する。`runAgentLoop`はAI SDKの次ステップ以降で有効化済みSkillの指示をsystem promptへ合成する。`UseSkill`はファイル読み書き、編集案Apply、tool権限追加、任意コード実行を行わない。
 
 ### AgentToolPlugin
 
@@ -770,6 +820,7 @@ Vitestで以下をテストする。
 - LLMプロバイダープラグインの選択、モデル検証、APIキー不足エラー。
 - LLMシークレットストアの環境変数優先、OSシークレットストア読み書き、未対応OSエラー、APIキー本文非露出。
 - `AGENTS.md`の読み込み、サイズ上限、バイナリ拒否、system prompt合成、優先順位。
+- `AgentSkill`の一覧取得、`UseSkill`による有効化、重複排除、system prompt合成、本文非保存、tool権限を拡張できないこと。
 - `Read`、`Edit`、`Create`、`CreateDirectory`、`Glob`、`Grep`、`Search`サービスの挙動。
 - 会話履歴の読み書き。
 
