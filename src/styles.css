@@ -828,6 +828,24 @@ button {
   height: 0.9rem;
 }
 
+.file-tree-toolbar-action {
+  border: 0;
+  background: transparent;
+  color: #4d5b70;
+  padding: 0;
+}
+
+.file-tree-toolbar-action svg {
+  width: 0.82rem;
+  height: 0.82rem;
+}
+
+.file-tree-toolbar-action:hover,
+.file-tree-toolbar-action:focus-visible {
+  background: #eef2f7;
+  color: #111827;
+}
+
 .conversation-history-backdrop {
   position: fixed;
   inset: 0;

@@ -229,6 +229,37 @@ describe("FileTreePane", () => {
     });
   });
 
+  it("uses compact icon-only buttons for left pane file operations", async () => {
+    mockFileTreeFetch();
+
+    render(
+      <FileTreePane
+        dirtyPaths={[]}
+        onFileOperation={vi.fn()}
+        onFileSelected={vi.fn()}
+        selectedPath={null}
+        workspaceRoot="/tmp/workspace"
+      />,
+    );
+
+    await screen.findByRole("treeitem", { name: "README.md" });
+
+    for (const label of [
+      "ファイルを作成",
+      "フォルダを作成",
+      "選択中の項目名を変更",
+      "選択中の項目を削除",
+    ]) {
+      const button = screen.getByRole("button", { name: label });
+      expect(button).toHaveClass("file-tree-toolbar-action");
+      expect(button.querySelector("svg")).toBeInTheDocument();
+    }
+
+    expect(screen.getByRole("button", { name: "選択中の項目名を変更" })).toHaveClass(
+      "file-tree-rename-action",
+    );
+  });
+
   it("opens item action menus from file and directory rows", async () => {
     const fetchMock = mockFileTreeFetch();
     const onFileOperation = vi.fn();

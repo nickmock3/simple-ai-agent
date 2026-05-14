@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { FiFolderPlus, FiSearch, FiX } from "react-icons/fi";
+import { FiEdit2, FiFilePlus, FiFolderPlus, FiSearch, FiTrash2, FiX } from "react-icons/fi";
 import { z } from "zod";
 
 const fileTreeItemSchema = z.object({
@@ -480,16 +480,16 @@ export function FileTreePane({
         <div className="pane-heading-actions">
           <button
             type="button"
-            className="icon-action"
+            className="icon-action file-tree-toolbar-action"
             disabled={!workspaceRoot}
             aria-label="ファイルを作成"
             onClick={() => openOperationForm("create-file")}
           >
-            +
+            <FiFilePlus aria-hidden="true" focusable="false" />
           </button>
           <button
             type="button"
-            className="icon-action"
+            className="icon-action file-tree-toolbar-action"
             disabled={!workspaceRoot}
             aria-label="フォルダを作成"
             onClick={() => openOperationForm("create-directory")}
@@ -498,23 +498,23 @@ export function FileTreePane({
           </button>
           <button
             type="button"
-            className="icon-action"
+            className="icon-action file-tree-toolbar-action file-tree-rename-action"
             disabled={!workspaceRoot}
             aria-label="選択中の項目名を変更"
             onClick={() => openOperationForm("rename")}
           >
-            I
+            <FiEdit2 aria-hidden="true" focusable="false" />
           </button>
           <button
             type="button"
-            className="icon-action"
+            className="icon-action file-tree-toolbar-action"
             disabled={!workspaceRoot}
             aria-label="選択中の項目を削除"
             onClick={() => {
               void deleteSelectedItem();
             }}
           >
-            ×
+            <FiTrash2 aria-hidden="true" focusable="false" />
           </button>
         </div>
       </div>
