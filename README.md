@@ -1,67 +1,67 @@
 # Simple AI Agent
 
-Local text workspace editor with a three-pane UI: file tree, CodeMirror editor, and AI chat. It is built with Bun, React, TanStack Start, Vercel AI SDK, provider plugins, OS-backed LLM secret storage, and reusable workspace templates.
+ローカルワークスペース内のテキストファイルを対象に、ファイルツリー、CodeMirrorエディター、AIチャットの3ペインで閲覧・編集・検索・AI編集支援を行うWebエディターです。
 
-This repository is intended to work both as an app and as a starting template for another AI-assisted editor.
+Bun、React、TanStack Start、Vercel AI SDK、LLM providerプラグイン、OSシークレットストア、再利用可能なワークスペーステンプレートを使っています。このリポジトリは、単体アプリとして使うだけでなく、別のAIエージェント付きエディターを作るための雛形としても使う想定です。
 
-## Initial Setup
+## 初回セットアップ
 
-Requirements:
+必要なもの:
 
 - Bun
-- local `rg` / ripgrep
-- macOS or Windows if you want to save LLM API keys through the settings UI
+- ローカルの `rg` / ripgrep
+- 設定画面からLLM APIキーを保存する場合は macOS または Windows
 
-Install dependencies:
+依存関係をインストールします。
 
 ```sh
 bun install
 ```
 
-Create local environment settings when you want environment-based API keys or non-default model settings:
+環境変数でAPIキーや既定モデルを設定したい場合は、ローカル用の環境変数ファイルを作成します。
 
 ```sh
 cp .env.example .env.local
 ```
 
-Keep `.env.local` private. Do not put real API keys in README, `.env.example`, workspace files, templates, conversation history, or browser storage.
+`.env.local` は公開しないでください。実APIキーはREADME、`.env.example`、ワークスペース内ファイル、テンプレート、会話履歴、ブラウザストレージへ書き込まないでください。
 
-## Development
+## 開発
 
-Start the development server:
+開発サーバーを起動します。
 
 ```sh
 bun run dev
 ```
 
-Run the full Vitest suite:
+Vitestの全体テストを実行します。
 
 ```sh
 bun run test
 ```
 
-Run browser end-to-end tests:
+ブラウザE2Eテストを実行します。
 
 ```sh
 bun run test:e2e
 ```
 
-Run TypeScript checking:
+TypeScriptの型チェックを実行します。
 
 ```sh
 bun run typecheck
 ```
 
-Use `bun run test` for unit and integration tests. Do not use `bun test`, because it bypasses this project's Vitest configuration.
+単体テスト・結合テストは `bun run test` を使ってください。`bun test` はこのプロジェクトのVitest設定を通らないため使いません。
 
-## Opening a Workspace
+## ワークスペースを開く
 
-1. Start the dev server with `bun run dev`.
-2. Open the app in the browser.
-3. Use the editor page workspace control to open an existing local folder, or create a new workspace.
-4. For a new workspace, choose either an empty workspace or a workspace template.
+1. `bun run dev` で開発サーバーを起動します。
+2. ブラウザでアプリを開きます。
+3. エディター画面のワークスペース操作から、既存のローカルフォルダを開くか、新しいワークスペースを作成します。
+4. 新しいワークスペースを作成する場合は、空のワークスペースまたはワークスペーステンプレートを選択します。
 
-The built-in workspace template creates:
+内蔵ワークスペーステンプレートは次の項目を作成します。
 
 - `AGENTS.md`
 - `notes/`
@@ -69,89 +69,89 @@ The built-in workspace template creates:
 - `tasks/open/`
 - `tasks/done/`
 
-Existing workspaces are opened as-is. Templates are applied only when explicitly selected for a new workspace.
+既存ワークスペースはそのまま開きます。テンプレートは、新規ワークスペース作成時に明示的に選択した場合だけ適用されます。
 
-## LLM Provider Setup
+## LLM Provider設定
 
-The app supports these provider IDs and model IDs:
+対応しているprovider IDとmodel IDは次のとおりです。
 
 - `deepseek`: `deepseek-v4-pro`, `deepseek-v4-flash`
 - `openai`: `gpt-5.4-mini`, `gpt-5.5`
 - `gemini`: `gemini-3.1-flash-lite`, `gemini-3.1-pro`, `gemini-3.1-flash`
 - `anthropic`: `claude-sonnet-4-6`, `claude-opus-4-7`, `claude-haiku-4-5`
 
-API key environment variables:
+APIキー用の環境変数:
 
 - `DEEPSEEK_API_KEY`
 - `OPENAI_API_KEY`
 - `GOOGLE_GENERATIVE_AI_API_KEY`
 - `ANTHROPIC_API_KEY`
 
-Optional base URL overrides:
+任意のbase URL上書き用環境変数:
 
 - `SIMPLE_AI_AGENT_DEEPSEEK_BASE_URL`
 - `SIMPLE_AI_AGENT_OPENAI_BASE_URL`
 - `SIMPLE_AI_AGENT_GEMINI_BASE_URL`
 - `SIMPLE_AI_AGENT_ANTHROPIC_BASE_URL`
 
-Optional default selection:
+任意の既定モデル選択:
 
 - `SIMPLE_AI_AGENT_DEFAULT_PROVIDER`
 - `SIMPLE_AI_AGENT_DEFAULT_MODEL`
 
-If no default is configured, the app defaults to `deepseek` / `deepseek-v4-pro`.
+既定値を設定しない場合、アプリは `deepseek` / `deepseek-v4-pro` を使います。
 
-API key resolution order:
+APIキーの解決順:
 
-1. Environment variables
-2. OS secret store
-3. Missing
+1. 環境変数
+2. OSシークレットストア
+3. 未設定
 
-The settings page can save provider keys to the OS secret store on macOS Keychain or Windows Credential Manager. Linux OS secret storage is not supported in the MVP. When an API key is supplied by environment variable, the settings page can show its configured status but cannot update or delete it.
+設定ページでは、macOS Keychain または Windows Credential Manager にproviderごとのAPIキーを保存できます。LinuxのOSシークレットストア保存はMVP対象外です。環境変数でAPIキーが設定されている場合、設定ページでは設定済み状態を表示できますが、更新や削除はできません。
 
-Security constraints:
+シークレットの制約:
 
-- API keys are used only on the server side.
-- API keys are not sent to the client as plain text.
-- API keys are not stored in `localStorage`.
-- API keys should not be written into conversation history, workspace files, workspace templates, or documentation examples.
+- APIキーはサーバー側だけで扱います。
+- APIキー本文をクライアントへ送信しません。
+- APIキーを `localStorage` へ保存しません。
+- APIキーを会話履歴、ワークスペース内ファイル、ワークスペーステンプレート、ドキュメント例へ書き込まないでください。
 
-## Workspace Templates
+## ワークスペーステンプレート
 
-Open the template management page at `/templates` from the app sidebar. You can create user-defined templates for new workspaces.
+アプリのサイドバーから `/templates` のテンプレート管理ページを開けます。ここで、新規ワークスペース用のユーザー定義テンプレートを作成できます。
 
-Template rules:
+テンプレートのルール:
 
-- A template may create root-level directories.
-- A template may create text files at the workspace root or one level under a template directory.
-- Directory paths must be one segment.
-- File paths must be at most two segments.
-- Hidden path segments beginning with `.` are rejected.
-- NULL bytes in template file content are rejected.
-- Existing files are not overwritten by template application.
+- ルート直下のディレクトリを作成できます。
+- ワークスペース直下、またはテンプレート内の一層ディレクトリ直下にテキストファイルを作成できます。
+- ディレクトリパスは1セグメントだけ許可されます。
+- ファイルパスは最大2セグメントまで許可されます。
+- `.` から始まる隠しパスセグメントは拒否されます。
+- テンプレートファイル本文にNULLバイトを含めることはできません。
+- テンプレート適用時に既存ファイルは上書きされません。
 
-Template definitions are stored as app metadata, not inside the active workspace.
+テンプレート定義はアプリのメタデータとして保存され、アクティブなワークスペース内には保存されません。
 
 ## AGENTS.md
 
-If the opened workspace contains an `AGENTS.md` at its root, the server loads it as additional agent instructions. The maximum read size is controlled by `SIMPLE_AI_AGENT_MAX_AGENTS_MD_BYTES`; the default is 65536 bytes.
+開いたワークスペースのルートに `AGENTS.md` がある場合、サーバーはそれをエージェントへの追加指示として読み込みます。最大読み込みサイズは `SIMPLE_AI_AGENT_MAX_AGENTS_MD_BYTES` で制御でき、既定値は65536バイトです。
 
-The built-in new-workspace template includes a starter `AGENTS.md`, but existing workspaces are not modified automatically.
+内蔵の新規ワークスペーステンプレートには初期 `AGENTS.md` が含まれますが、既存ワークスペースは自動変更されません。
 
-## Deriving Another AI Editor
+## 別のAIエディターへ派生させる場合
 
-When reusing this repository as a template for another AI-assisted editor, review these change points:
+このリポジトリを別のAIエージェント付きエディターの雛形として使う場合は、次の変更ポイントを確認してください。
 
-- App name and package metadata: `package.json`, page titles, and visible UI strings.
-- Built-in workspace template: `src/features/workspace/workspaceTemplateStore.ts`.
-- Starter `AGENTS.md` wording: the built-in template content in `workspaceTemplateStore.ts`.
-- Agent profiles: `src/features/ai-agent/agentProfiles.ts`.
-- Agent tool surface and plugin tools: `src/features/ai-agent/agentTools.ts`.
-- LLM provider and model candidates: `src/features/ai-agent/modelProvider.ts`.
-- Environment variable loading boundary: `src/features/ai-agent/runtimeEnv.ts`.
-- LLM secret storage service name and provider accounts: `src/features/ai-agent/llmSecretStore.ts`.
-- Workspace file and search boundaries: `src/features/workspace/workspaceFileStore.ts` and `src/features/workspace/workspaceSearchStore.ts`.
-- UI wording and app flows: `src/app/`, `src/features/`, and `src/routes/`.
-- Tests for any changed behavior: nearby `*.test.ts` / `*.test.tsx` files and `e2e/`.
+- アプリ名とpackageメタデータ: `package.json`、ページタイトル、画面上の文言。
+- 内蔵ワークスペーステンプレート: `src/features/workspace/workspaceTemplateStore.ts`。
+- 初期 `AGENTS.md` の文面: `workspaceTemplateStore.ts` 内の内蔵テンプレート本文。
+- AgentProfile: `src/features/ai-agent/agentProfiles.ts`。
+- AgentToolPluginとツール構成: `src/features/ai-agent/agentTools.ts`。
+- LLM providerとmodel候補: `src/features/ai-agent/modelProvider.ts`。
+- 環境変数読み込み境界: `src/features/ai-agent/runtimeEnv.ts`。
+- LLMシークレット保存のservice名とprovider account: `src/features/ai-agent/llmSecretStore.ts`。
+- ワークスペースファイル境界と検索境界: `src/features/workspace/workspaceFileStore.ts`、`src/features/workspace/workspaceSearchStore.ts`。
+- UI文言と画面フロー: `src/app/`、`src/features/`、`src/routes/`。
+- 挙動変更に対応するテスト: 近くの `*.test.ts` / `*.test.tsx` と `e2e/`。
 
-Keep the existing safety model unless the derived product intentionally changes it: validate client inputs with Zod, normalize workspace-relative paths on the server, keep AI edits approval-based, keep provider secrets server-side, and enforce result limits for file tree and search tools.
+派生プロダクトで意図的に変える場合を除き、既存の安全設計を維持してください。クライアント入力はZodで検証し、サーバー側でワークスペース相対パスを正規化し、AI編集は承認制にし、provider secretはサーバー側だけで扱い、ファイルツリーと検索ツールの件数制限を守ります。

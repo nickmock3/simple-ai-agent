@@ -28,7 +28,7 @@ describe("repository documentation", () => {
       expect(readme).toContain(`bun run ${scriptName}`);
     }
 
-    expect(readme).toContain("Do not use `bun test`");
+    expect(readme).toContain("`bun test` はこのプロジェクトのVitest設定を通らないため使いません");
   });
 
   it("keeps .env.example aligned with supported provider environment keys", async () => {
@@ -82,14 +82,14 @@ describe("repository documentation", () => {
     const combinedDocs = `${readme}\n${envExample}`;
 
     for (const requiredPhrase of [
-      "Opening a Workspace",
-      "LLM Provider Setup",
-      "Workspace Templates",
+      "ワークスペースを開く",
+      "LLM Provider設定",
+      "ワークスペーステンプレート",
       "AGENTS.md",
-      "Deriving Another AI Editor",
-      "API keys are used only on the server side",
-      "API keys are not stored in `localStorage`",
-      "API keys should not be written into conversation history, workspace files, workspace templates, or documentation examples",
+      "別のAIエディターへ派生させる場合",
+      "APIキーはサーバー側だけで扱います",
+      "APIキーを `localStorage` へ保存しません",
+      "APIキーを会話履歴、ワークスペース内ファイル、ワークスペーステンプレート、ドキュメント例へ書き込まないでください",
     ]) {
       expect(readme).toContain(requiredPhrase);
     }
