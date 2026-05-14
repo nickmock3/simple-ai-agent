@@ -129,7 +129,7 @@ describe("agent chat API", () => {
           id: "anthropic",
           kind: "llm-provider",
           models: [
-            { displayName: "Claude Sonnet 4.5", id: "claude-sonnet-4-5", supportsTools: true },
+            { displayName: "Claude Sonnet 4.6", id: "claude-sonnet-4-6", supportsTools: true },
           ],
         },
       ],
@@ -143,7 +143,7 @@ describe("agent chat API", () => {
           body: JSON.stringify({
             content: "READMEを見て",
             conversationId: conversation.id,
-            modelSelection: { modelId: "claude-sonnet-4-5", providerId: "anthropic" },
+            modelSelection: { modelId: "claude-sonnet-4-6", providerId: "anthropic" },
             workspaceRoot,
           }),
           headers: { "content-type": "application/json" },
@@ -154,14 +154,14 @@ describe("agent chat API", () => {
       expect(response.status).toBe(200);
       expect(modelProviderFactory).toHaveBeenCalledWith(
         expect.objectContaining({
-          modelId: "claude-sonnet-4-5",
+          modelId: "claude-sonnet-4-6",
           providerId: "anthropic",
         }),
       );
       expect(runAgentLoop).toHaveBeenCalledWith(
         expect.objectContaining({
           modelProvider,
-          profile: expect.objectContaining({ model: "claude-sonnet-4-5" }),
+          profile: expect.objectContaining({ model: "claude-sonnet-4-6" }),
         }),
       );
     } finally {

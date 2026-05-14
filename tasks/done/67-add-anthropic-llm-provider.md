@@ -21,7 +21,7 @@
 - provider package: `@ai-sdk/anthropic`
 - APIキー環境変数: `ANTHROPIC_API_KEY`
 - base URL環境変数: `SIMPLE_AI_AGENT_ANTHROPIC_BASE_URL`
-- 初期モデル候補: `claude-sonnet-4-5`
+- 初期モデル候補: `claude-sonnet-4-6`
 
 モデルIDは実装時点の`@ai-sdk/anthropic`が受け付ける正式IDとして確認する。仕様と異なる場合は、仕様とこのタスクを更新してから実装する。
 

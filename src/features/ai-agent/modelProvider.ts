@@ -211,8 +211,8 @@ function createAnthropicModelProviderPlugin(
     id: "anthropic",
     models: [
       {
-        displayName: "Claude Sonnet 4.5",
-        id: "claude-sonnet-4-5",
+        displayName: "Claude Sonnet 4.6",
+        id: "claude-sonnet-4-6",
         supportsTools: true,
       },
     ],

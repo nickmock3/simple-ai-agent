@@ -153,8 +153,8 @@ describe("Anthropic model provider", () => {
       config: { apiKey: "anthropic-key", baseURL: "https://example.test/anthropic" },
     });
 
-    expect(provider.getLanguageModel("claude-sonnet-4-5")).toMatchObject({
-      modelId: "claude-sonnet-4-5",
+    expect(provider.getLanguageModel("claude-sonnet-4-6")).toMatchObject({
+      modelId: "claude-sonnet-4-6",
       provider: "test-anthropic",
     });
     expect(calls).toEqual([
@@ -170,7 +170,7 @@ describe("Anthropic model provider", () => {
       config: {},
     });
 
-    expect(() => provider.getLanguageModel("claude-sonnet-4-5")).toThrow(/ANTHROPIC_API_KEY/);
+    expect(() => provider.getLanguageModel("claude-sonnet-4-6")).toThrow(/ANTHROPIC_API_KEY/);
   });
 });
 
@@ -186,7 +186,7 @@ describe("LLM provider registry", () => {
       "deepseek-v4-pro",
       "gpt-5.4-mini",
       "gemini-3.1-flash-lite",
-      "claude-sonnet-4-5",
+      "claude-sonnet-4-6",
     ]);
   });
 
@@ -327,8 +327,8 @@ describe("LLM provider registry", () => {
         models: [
           {
             available: false,
-            displayName: "Claude Sonnet 4.5",
-            id: "claude-sonnet-4-5",
+            displayName: "Claude Sonnet 4.6",
+            id: "claude-sonnet-4-6",
             supportsTools: true,
             unavailableReason: "Anthropic のAPIキーが未設定です。",
           },

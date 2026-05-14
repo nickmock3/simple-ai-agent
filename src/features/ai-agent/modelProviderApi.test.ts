@@ -78,8 +78,8 @@ describe("model provider API", () => {
           models: [
             {
               available: false,
-              displayName: "Claude Sonnet 4.5",
-              id: "claude-sonnet-4-5",
+              displayName: "Claude Sonnet 4.6",
+              id: "claude-sonnet-4-6",
               supportsTools: true,
               unavailableReason: "Anthropic のAPIキーが未設定です。",
             },
@@ -154,8 +154,8 @@ describe("model provider API", () => {
       models: [
         {
           available: true,
-          displayName: "Claude Sonnet 4.5",
-          id: "claude-sonnet-4-5",
+          displayName: "Claude Sonnet 4.6",
+          id: "claude-sonnet-4-6",
           supportsTools: true,
         },
       ],

@@ -321,7 +321,7 @@ type LlmProviderPlugin = {
   - provider package: `@ai-sdk/anthropic`
   - APIキー: `ANTHROPIC_API_KEY`
   - base URL: `SIMPLE_AI_AGENT_ANTHROPIC_BASE_URL`
-  - モデル: `claude-sonnet-4-5`
+  - モデル: `claude-sonnet-4-6`
 
 モデルIDは各AI SDK providerに渡す値として扱う。実装時点のproviderが要求する正式なモデルIDと異なる場合は、仕様・タスクを更新して実装と一致させる。
 
