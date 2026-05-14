@@ -840,8 +840,8 @@ button {
 }
 
 .file-tree-toolbar-action svg {
-  width: 0.82rem;
-  height: 0.82rem;
+  width: 1rem;
+  height: 1rem;
 }
 
 .file-tree-toolbar-action:hover,
