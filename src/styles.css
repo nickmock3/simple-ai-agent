@@ -794,26 +794,6 @@ button {
   padding: 10px 4px 0;
 }
 
-.conversation-toolbar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-bottom: 16px;
-  min-width: 0;
-}
-
-.conversation-current-title {
-  min-width: 0;
-  overflow: hidden;
-  color: #5d687a;
-  font-size: 0.78rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin-right: auto;
-}
-
 .icon-action {
   display: grid;
   flex: 0 0 auto;

@@ -77,7 +77,10 @@ vi.mock("../features/ai-chat/ChatPane", () => ({
     paneLayoutResetControl?: ReactNode;
   }) => (
     <aside aria-label="AIチャット" className="chat-pane">
-      <div className="conversation-toolbar">{paneLayoutResetControl}</div>
+      <div className="pane-heading">
+        <h2>AI Chat</h2>
+        <div className="pane-heading-actions">{paneLayoutResetControl}</div>
+      </div>
       <span>appended text {appendedTextRequest?.text ?? "none"}</span>
       <span>chat model {modelSelection ? `${modelSelection.providerId}/${modelSelection.modelId}` : "none"}</span>
       <select
@@ -637,7 +640,7 @@ describe("App", () => {
     });
 
     const resetButton = screen.getByRole("button", { name: "中央ペインとAIチャットの幅をリセット" });
-    expect(resetButton.closest(".conversation-toolbar")).not.toBeNull();
+    expect(resetButton.closest(".pane-heading-actions")).not.toBeNull();
     expect(resetButton.closest(".pane-resize-control")).toBeNull();
 
     fireEvent.click(resetButton);

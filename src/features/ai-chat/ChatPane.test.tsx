@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatPane } from "./ChatPane";
 
@@ -178,13 +178,32 @@ describe("ChatPane", () => {
     fireEvent.click(await screen.findByRole("button", { name: "新規会話" }));
 
     await waitFor(() => {
-      expect(screen.getByText("新規会話")).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenLastCalledWith("/api/conversations", {
+        body: JSON.stringify({ workspaceRoot: "/tmp/workspace" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
     });
-    expect(fetchMock).toHaveBeenLastCalledWith("/api/conversations", {
-      body: JSON.stringify({ workspaceRoot: "/tmp/workspace" }),
-      headers: { "content-type": "application/json" },
-      method: "POST",
-    });
+  });
+
+  it("shows conversation actions in the chat pane heading", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ activeConversation: null, conversations: [], errors: [] }), {
+        headers: { "content-type": "application/json" },
+        status: 200,
+      }),
+    );
+
+    render(<ChatPane workspaceRoot="/tmp/workspace" />);
+
+    const heading = await screen.findByRole("heading", { name: "AI Chat" });
+    const paneHeading = heading.closest(".pane-heading");
+
+    expect(paneHeading).not.toBeNull();
+    expect(within(paneHeading as HTMLElement).getByRole("button", { name: "会話履歴を開く" })).toBeInTheDocument();
+    expect(within(paneHeading as HTMLElement).getByRole("button", { name: "新規会話" })).toBeInTheDocument();
+    expect(screen.queryByText("履歴なし")).not.toBeInTheDocument();
+    expect(screen.queryByText("会話なし")).not.toBeInTheDocument();
   });
 
   it("uses compact icon-only buttons for chat conversation actions", async () => {

@@ -347,22 +347,6 @@ export function ChatPane({
     historyDialogRef.current?.focus();
   }, [isHistoryOpen]);
 
-  const statusLabel = useMemo(() => {
-    if (!workspaceRoot) {
-      return "待機中";
-    }
-    if (agentRunState === "running") {
-      return "実行中";
-    }
-    if (agentRunState === "failed") {
-      return "失敗";
-    }
-    if (isLoading) {
-      return "読み込み中";
-    }
-    return activeConversation ? "履歴あり" : "履歴なし";
-  }, [activeConversation, agentRunState, isLoading, workspaceRoot]);
-
   async function handleCreateConversation() {
     if (!workspaceRoot) {
       return;
@@ -742,34 +726,27 @@ export function ChatPane({
       <div className="pane-heading">
         <h2>AI Chat</h2>
         <div className="pane-heading-actions">
-          <span>{statusLabel}</span>
-          <span aria-hidden="true">...</span>
+          {paneLayoutResetControl}
+          <button
+            aria-label="会話履歴を開く"
+            className="icon-action conversation-toolbar-action"
+            disabled={!workspaceRoot || isLoading}
+            onClick={() => setIsHistoryOpen(true)}
+            ref={historyTriggerRef}
+            type="button"
+          >
+            <FaHistory aria-hidden="true" />
+          </button>
+          <button
+            className="icon-action conversation-toolbar-action"
+            disabled={!workspaceRoot || isLoading}
+            onClick={handleCreateConversation}
+            type="button"
+            aria-label="新規会話"
+          >
+            <FaPlus aria-hidden="true" />
+          </button>
         </div>
-      </div>
-      <div className="conversation-toolbar">
-        <span className="conversation-current-title">
-          {activeConversation?.title ?? "会話なし"}
-        </span>
-        {paneLayoutResetControl}
-        <button
-          aria-label="会話履歴を開く"
-          className="icon-action conversation-toolbar-action"
-          disabled={!workspaceRoot || isLoading}
-          onClick={() => setIsHistoryOpen(true)}
-          ref={historyTriggerRef}
-          type="button"
-        >
-          <FaHistory aria-hidden="true" />
-        </button>
-        <button
-          className="icon-action conversation-toolbar-action"
-          disabled={!workspaceRoot || isLoading}
-          onClick={handleCreateConversation}
-          type="button"
-          aria-label="新規会話"
-        >
-          <FaPlus aria-hidden="true" />
-        </button>
       </div>
       {isHistoryOpen ? (
         <div className="conversation-history-backdrop" onMouseDown={() => closeHistoryDialog()}>
