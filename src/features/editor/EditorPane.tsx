@@ -410,9 +410,9 @@ export function EditorPane({
 
   return (
     <section className="pane editor-pane" aria-label="テキストエディター">
-      <div className="editor-tabs" role="tablist" aria-label="開いているファイル">
-        {tabs.length > 0 ? (
-          tabs.map((tab) => {
+      {tabs.length > 0 ? (
+        <div className="editor-tabs" role="tablist" aria-label="開いているファイル">
+          {tabs.map((tab) => {
             const tabIsDirty = tab.content !== tab.savedContent;
             return (
               <div className="editor-tab-item" key={tab.path}>
@@ -438,14 +438,9 @@ export function EditorPane({
                 </button>
               </div>
             );
-          })
-        ) : (
-          <div className="editor-tab editor-tab-placeholder" aria-current="page">
-            <span aria-hidden="true">=</span>
-            <strong>ファイル未選択</strong>
-          </div>
-        )}
-      </div>
+          })}
+        </div>
+      ) : null}
       <div className="editor-toolbar">
         <span className="opened-path">Plain Text</span>
         <button

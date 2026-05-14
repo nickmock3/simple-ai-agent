@@ -98,6 +98,16 @@ describe("EditorPane", () => {
     vi.unstubAllGlobals();
   });
 
+  it("does not render editor tabs before a file is selected", () => {
+    render(<EditorPane workspaceRoot="/workspace" selectedPath={null} />);
+
+    expect(screen.queryByRole("tablist", { name: "開いているファイル" })).not.toBeInTheDocument();
+    expect(screen.queryByText("ファイル未選択")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("ワークスペースを選択し、テキストファイルを開くとここで編集できます。"),
+    ).toBeInTheDocument();
+  });
+
   it("opens selected files as reusable tabs and switches between them", async () => {
     const { rerender } = render(
       <EditorPane workspaceRoot="/workspace" selectedPath="src/app.ts" />,
